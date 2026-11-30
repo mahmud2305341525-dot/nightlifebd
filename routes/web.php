@@ -126,6 +126,7 @@ Route::middleware(['auth', 'not_banned'])->group(function () {
 
 /* ---------- venue partners ---------- */
 Route::middleware(['auth', 'not_banned', 'role:venue_partner|super_admin'])->prefix('partner')->name('partner.')->group(function () {
+    Route::get('/dashboard', [Partner\DashboardController::class, 'index'])->name('dashboard');
     Route::get('/venues', [Partner\VenueController::class, 'index'])->name('venues.index');
     Route::get('/venues/create', [Partner\VenueController::class, 'create'])->name('venues.create');
     Route::post('/venues', [Partner\VenueController::class, 'store'])->name('venues.store');
@@ -137,7 +138,7 @@ Route::middleware(['auth', 'not_banned', 'role:venue_partner|super_admin'])->pre
     Route::post('/reports/{report}/responses', [Partner\ReportResponseController::class, 'store'])->whereNumber('report')->name('responses.store');
 });
 
-Route::middleware(['auth', 'not_banned', 'role:event_organizer|super_admin'])->prefix('partner/events')->name('partner.events.')->group(function () {
+Route::middleware(['auth', 'not_banned', 'role:venue_partner|event_organizer|super_admin'])->prefix('partner/events')->name('partner.events.')->group(function () {
     Route::get('/submit', [Partner\EventSubmissionController::class, 'create'])->name('create');
     Route::post('/submit', [Partner\EventSubmissionController::class, 'store'])->name('store');
 });
@@ -148,9 +149,26 @@ Route::middleware(['auth', 'not_banned', 'role:safety_admin|super_admin'])->pref
     Route::get('/venues', [Admin\VenueModerationController::class, 'index'])->name('venues');
     Route::post('/venues/{venue}/approve', [Admin\VenueModerationController::class, 'approve'])->name('venues.approve');
     Route::post('/venues/{venue}/reject', [Admin\VenueModerationController::class, 'reject'])->name('venues.reject');
+    Route::patch('/venues/{venue}', [Admin\VenueModerationController::class, 'update'])->name('venues.update');
+    Route::delete('/venues/{venue}', [Admin\VenueModerationController::class, 'destroy'])->name('venues.destroy');
     Route::get('/venue-claims', [Admin\VenueClaimModerationController::class, 'index'])->name('venue-claims.index');
     Route::post('/venue-claims/{claim}/approve', [Admin\VenueClaimModerationController::class, 'approve'])->name('venue-claims.approve');
     Route::post('/venue-claims/{claim}/reject', [Admin\VenueClaimModerationController::class, 'reject'])->name('venue-claims.reject');
+
+    Route::get('/owners', [Admin\OwnerManagementController::class, 'index'])->name('owners.index');
+    Route::post('/owners/{user}/approve', [Admin\OwnerManagementController::class, 'approve'])->name('owners.approve');
+    Route::post('/owners/{user}/reject', [Admin\OwnerManagementController::class, 'reject'])->name('owners.reject');
+    Route::post('/owners/{user}/suspend', [Admin\OwnerManagementController::class, 'suspend'])->name('owners.suspend');
+    Route::get('/takedowns', [Admin\TakedownModerationController::class, 'index'])->name('takedowns.index');
+    Route::post('/takedowns/{requestRecord}/accept', [Admin\TakedownModerationController::class, 'accept'])->name('takedowns.accept');
+    Route::post('/takedowns/{requestRecord}/reject', [Admin\TakedownModerationController::class, 'reject'])->name('takedowns.reject');
+    Route::get('/appeals', [Admin\AppealModerationController::class, 'index'])->name('appeals.index');
+    Route::post('/appeals/{appeal}/approve', [Admin\AppealModerationController::class, 'approve'])->name('appeals.approve');
+    Route::post('/appeals/{appeal}/reject', [Admin\AppealModerationController::class, 'reject'])->name('appeals.reject');
+    Route::get('/safe-havens', [Admin\SafeHavenController::class, 'index'])->name('safe-havens.index');
+    Route::post('/safe-havens', [Admin\SafeHavenController::class, 'store'])->name('safe-havens.store');
+    Route::patch('/safe-havens/{haven}', [Admin\SafeHavenController::class, 'update'])->name('safe-havens.update');
+    Route::delete('/safe-havens/{haven}', [Admin\SafeHavenController::class, 'destroy'])->name('safe-havens.destroy');
 
     Route::get('/reports', [Admin\ReportModerationController::class, 'index'])->name('reports');
     Route::post('/reports/{report}/verify', [Admin\ReportModerationController::class, 'verify'])->name('reports.verify');
@@ -181,6 +199,7 @@ Route::middleware(['auth', 'not_banned', 'role:safety_admin|super_admin'])->pref
 Route::middleware(['auth', 'not_banned', 'role:super_admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/users', [Admin\UserController::class, 'index'])->name('users');
     Route::patch('/users/{user}', [Admin\UserController::class, 'update'])->name('users.update');
+    Route::get('/audit-logs', [Admin\AuditLogController::class, 'index'])->name('audit-logs.index');
 });
 
 /* ---------- demo simulator (explicit configuration only) ---------- */

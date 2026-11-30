@@ -30,6 +30,8 @@ echo [INFO] Opening http://127.0.0.1:8000 in your browser...
 start "" http://127.0.0.1:8000
 
 :: Run Laravel Server
+php artisan migrate --force
+php artisan db:seed --class=AdminSeeder --force
 echo.
 echo ===================================================
 echo  Server is running at: http://127.0.0.1:8000

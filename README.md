@@ -231,4 +231,18 @@ php artisan test --filter=Phase3NewFunctionalityTest
 7. Run `php artisan nightlife:preflight` before traffic is enabled.
 8. Run `php artisan test`, Pint, and `npm run build` before deployment.
 
+## Account types and environment admin
+
+Registration offers `Normal user` and `Venue owner`. Owner accounts receive both `user` and `venue_partner` roles and a pending venue-owner profile. Existing normal-user routes remain available to owners.
+
+Set the environment-managed super administrator in `.env`:
+
+```env
+ADMIN_NAME="NightLifeBD Admin"
+ADMIN_EMAIL=admin@nightlifebd.local
+ADMIN_PASSWORD=ChangeMe-Strong#2026
+```
+
+After changing `ADMIN_EMAIL` or `ADMIN_PASSWORD`, run `php artisan admin:sync` or `php artisan db:seed --class=AdminSeeder --force`. Password changes apply on re-sync; changing the email replaces the managed admin only when another super administrator remains.
+
 Demo accounts, fictional venues, fictional reports, and fictional events are not seeded by `DatabaseSeeder`.

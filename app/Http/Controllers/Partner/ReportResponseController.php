@@ -18,6 +18,8 @@ class ReportResponseController extends Controller
             : Venue::where('owner_id', $request->user()->id)->pluck('id');
 
         $reports = Report::whereIn('venue_id', $venueIds)
+            ->when(! $request->boolean('pending'), fn ($query) => $query->where('status', 'verified'))
+            ->when($request->boolean('pending'), fn ($query) => $query->whereIn('status', ['pending', 'needs_review']))
             ->with(['venue', 'responses.user'])
             ->latest()
             ->paginate(15);
