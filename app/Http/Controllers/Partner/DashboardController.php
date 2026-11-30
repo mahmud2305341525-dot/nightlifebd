@@ -33,17 +33,24 @@ class DashboardController extends Controller
             ->get(['id', 'venue_id', 'category', 'severity', 'status', 'rating', 'incident_time', 'is_anonymous']);
 
         $events = Event::whereIn('venue_id', $venueIds)
-            ->withCount(['bookings as tickets_sold' => fn ($query) => $query->where('status', '!=', 'cancelled')])
-            ->latest('starts_at')
-            ->limit(10)
+            ->where('ends_at', '>=', now())
+            ->where('status', '!=', 'cancelled')
+            ->with('venue:id,name')
+            ->withSum(['bookings as tickets_sold' => fn ($query) => $query->whereIn('status', ['confirmed', 'checked_in'])], 'quantity')
+            ->orderBy('starts_at')
+            ->limit(5)
             ->get();
 
-        $ticketRevenue = (float) EventBooking::whereIn('event_id', $events->pluck('id'))
-            ->where('payment_status', '!=', 'refunded')
-            ->where('status', '!=', 'cancelled')
+        $bookings = EventBooking::whereHas('event', fn ($query) => $query->whereIn('venue_id', $venueIds));
+        $ticketsSold = (clone $bookings)
+            ->whereIn('status', ['confirmed', 'checked_in'])
+            ->sum('quantity');
+        $ticketRevenue = (float) (clone $bookings)
+            ->whereIn('payment_status', ['paid', 'free'])
+            ->whereIn('status', ['confirmed', 'checked_in'])
             ->sum('total_price');
 
-        $responses = ReportResponse::whereIn('venue_id', $venueIds)->latest()->limit(20)->get();
+        $pendingResponses = ReportResponse::whereIn('venue_id', $venueIds)->where('status', 'pending')->count();
 
         $myProfile = $request->user()->ownerProfile;
         $kpis = [
@@ -54,13 +61,16 @@ class DashboardController extends Controller
             'average_rating' => $venues->avg(fn ($venue) => $venue->average_rating),
             'review_count' => $venues->sum('review_count'),
             'verified_incidents' => Report::whereIn('venue_id', $venueIds)->where('status', 'verified')->where('incident_time', '>=', now()->subDays(30))->count(),
-            'responses_pending' => $responses->where('status', 'pending')->count(),
+            'responses_pending' => $pendingResponses,
             'favourites' => $venues->sum('favourites_count'),
-            'upcoming_events' => $events->where('ends_at', '>=', now())->count(),
-            'tickets_sold' => $events->sum('tickets_sold'),
+            'upcoming_events' => Event::whereIn('venue_id', $venueIds)
+                ->where('ends_at', '>=', now())
+                ->where('status', '!=', 'cancelled')
+                ->count(),
+            'tickets_sold' => $ticketsSold,
             'ticket_revenue' => $ticketRevenue,
         ];
 
-        return view('partner.dashboard', compact('venues', 'reports', 'events', 'responses', 'myProfile', 'kpis', 'isSuperAdmin'));
+        return view('partner.dashboard', compact('venues', 'reports', 'events', 'myProfile', 'kpis', 'isSuperAdmin'));
     }
 }

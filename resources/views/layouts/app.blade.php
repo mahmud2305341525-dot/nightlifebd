@@ -40,6 +40,7 @@
         @stack('head')
     </head>
     <body class="font-sans antialiased bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-150">
+        <a href="#main-content" class="skip-link">{{ __('Skip to main content') }}</a>
         <div class="min-h-screen flex flex-col">
             @include('layouts.navigation')
 
@@ -63,7 +64,7 @@
                 </div>
             @endif
 
-            <main class="flex-1 pb-16 md:pb-0">
+            <main id="main-content" tabindex="-1" class="flex-1 pb-20 md:pb-0">
                 {{ $slot }}
             </main>
 

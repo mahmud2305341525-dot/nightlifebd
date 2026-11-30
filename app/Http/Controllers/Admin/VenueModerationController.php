@@ -11,9 +11,16 @@ use Illuminate\Support\Facades\DB;
 
 class VenueModerationController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return view('admin.venues', ['venues' => Venue::with('owner:id,name')->where('status', 'pending')->latest()->get()]);
+        $status = $request->validate([
+            'status' => ['nullable', 'in:pending,approved,rejected'],
+        ])['status'] ?? 'pending';
+
+        return view('admin.venues', [
+            'venues' => Venue::with('owner:id,name')->where('status', $status)->latest()->get(),
+            'status' => $status,
+        ]);
     }
 
     public function approve(Request $request, Venue $venue, SafetyScoreService $score)

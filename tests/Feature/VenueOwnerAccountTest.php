@@ -2,7 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Event;
+use App\Models\EventBooking;
+use App\Models\EventTicketTier;
+use App\Models\Report;
 use App\Models\User;
+use App\Models\Venue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -65,5 +70,96 @@ class VenueOwnerAccountTest extends TestCase
 
         $normal = $this->userWithRole('user');
         $this->actingAs($normal)->get('/partner/dashboard')->assertForbidden();
+    }
+
+    public function test_owner_dashboard_shows_shortcuts_and_counts_all_owned_events(): void
+    {
+        $owner = $this->userWithRole('venue_partner');
+        $venue = $this->makeVenue(['owner_id' => $owner->id]);
+        $firstEvent = null;
+
+        for ($i = 1; $i <= 11; $i++) {
+            $event = Event::create([
+                'venue_id' => $venue->id,
+                'organizer_id' => $owner->id,
+                'title' => "Owner event {$i}",
+                'slug' => "owner-event-{$i}",
+                'category' => 'concert',
+                'description' => 'Owner dashboard metrics test event.',
+                'area' => 'Gulshan',
+                'address' => 'Gulshan, Dhaka',
+                'starts_at' => now()->addDays($i),
+                'ends_at' => now()->addDays($i)->addHours(2),
+                'status' => 'published',
+            ]);
+
+            $firstEvent ??= $event;
+        }
+
+        $tier = EventTicketTier::create([
+            'event_id' => $firstEvent->id,
+            'name' => 'General',
+            'price' => 300,
+            'capacity' => 20,
+            'booked_count' => 3,
+            'max_per_user' => 5,
+        ]);
+        EventBooking::create([
+            'user_id' => $owner->id,
+            'event_id' => $firstEvent->id,
+            'ticket_tier_id' => $tier->id,
+            'quantity' => 3,
+            'unit_price' => 300,
+            'total_price' => 900,
+            'payment_status' => 'paid',
+            'status' => 'confirmed',
+        ]);
+        EventBooking::create([
+            'user_id' => $owner->id,
+            'event_id' => $firstEvent->id,
+            'ticket_tier_id' => $tier->id,
+            'quantity' => 2,
+            'unit_price' => 300,
+            'total_price' => 600,
+            'payment_status' => 'pending',
+            'status' => 'pending_payment',
+        ]);
+
+        $response = $this->actingAs($owner)->get(route('partner.dashboard'));
+
+        $response->assertOk()
+            ->assertSee(route('partner.venues.create'))
+            ->assertSee(route('partner.events.create'))
+            ->assertViewHas('kpis', fn (array $kpis) => $kpis['upcoming_events'] === 11
+                && $kpis['tickets_sold'] === 3
+                && $kpis['ticket_revenue'] === 900.0);
+    }
+
+    public function test_owner_reply_deep_link_filters_to_an_owned_verified_report(): void
+    {
+        $owner = $this->userWithRole('venue_partner');
+        $venue = $this->makeVenue(['owner_id' => $owner->id]);
+        $selectedReport = $this->makeVerifiedReport($owner, $venue, 'Selected report for reply test');
+        $otherReport = $this->makeVerifiedReport($owner, $venue, 'Different report should be filtered');
+
+        $this->actingAs($owner)
+            ->get(route('partner.responses.index', ['report' => $selectedReport->id]))
+            ->assertOk()
+            ->assertSee($selectedReport->body)
+            ->assertDontSee($otherReport->body);
+    }
+
+    private function makeVerifiedReport(User $user, Venue $venue, string $body): Report
+    {
+        return Report::create([
+            'user_id' => $user->id,
+            'venue_id' => $venue->id,
+            'kind' => 'incident',
+            'body' => $body,
+            'incident_time' => now(),
+            'status' => 'verified',
+            'category' => 'theft',
+            'severity' => 2,
+        ]);
     }
 }

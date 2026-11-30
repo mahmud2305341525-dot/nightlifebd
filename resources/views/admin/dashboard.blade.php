@@ -9,16 +9,24 @@
         {{-- Top-level stat cards --}}
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
             @foreach ([
-                ['📝', __('Total Reports'), $totalReports, 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100'],
-                ['⏳', __('Pending Review'), $pendingReports, $pendingReports > 0 ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100'],
-                ['🏢', __('Approved Venues'), $venueCount, 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100'],
-                ['👥', __('Total Users'), $totalUsers, 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100'],
-            ] as [$icon, $label, $value, $cls])
-                <div class="rounded-xl shadow-sm border p-4 {{ $cls }}">
-                    <div class="text-2xl">{{ $icon }}</div>
+                ['📝', __('Total Reports'), $totalReports, 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100', null],
+                ['⏳', __('Pending Review'), $pendingReports, $pendingReports > 0 ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100', route('admin.reports', ['status' => 'pending'])],
+                ['🏢', __('Approved Venues'), $venueCount, 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100', route('admin.venues', ['status' => 'approved'])],
+                ['👥', __('Total Users'), $totalUsers, 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100', null],
+            ] as [$icon, $label, $value, $cls, $href])
+                @if ($href)
+                    <a href="{{ $href }}" class="rounded-xl shadow-sm border p-4 transition hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-indigo-500 {{ $cls }}">
+                @else
+                    <div class="rounded-xl shadow-sm border p-4 {{ $cls }}">
+                @endif
+                    <div class="text-2xl" aria-hidden="true">{{ $icon }}</div>
                     <div class="text-2xl font-bold mt-1">{{ number_format($value) }}</div>
                     <div class="text-sm text-slate-500 dark:text-slate-400">{{ $label }}</div>
-                </div>
+                @if ($href)
+                    </a>
+                @else
+                    </div>
+                @endif
             @endforeach
         </div>
 
@@ -50,6 +58,34 @@
                 </div>
             @endforeach
         </div>
+
+        <section aria-labelledby="admin-queues-heading" class="space-y-3">
+            <div class="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                    <h3 id="admin-queues-heading" class="text-lg font-semibold text-slate-900 dark:text-slate-100">{{ __('Action queues') }}</h3>
+                    <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Review pending requests and reports from one place.') }}</p>
+                </div>
+                <span class="text-xs text-slate-500 dark:text-slate-400">{{ __('Owner safety edits in the last 30 days:') }} {{ number_format($ownerSafetyEdits) }}</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+                @foreach ([
+                    ['admin.venues', __('Pending venues'), $pendingVenues, $pendingVenues, __('pending')],
+                    ['admin.owners.index', __('Venue owners'), $registeredOwners, $ownersAwaitingVerification, __('awaiting verification')],
+                    ['admin.venue-claims.index', __('Venue claims'), $pendingClaims, $pendingClaims, __('pending')],
+                    ['admin.takedowns.index', __('Takedown requests'), $pendingTakedowns, $pendingTakedowns, __('pending')],
+                    ['admin.appeals.index', __('Report appeals'), $pendingAppeals, $pendingAppeals, __('pending')],
+                    ['admin.flags.index', __('Abuse & flags'), $openFlags, $openFlags, __('open')],
+                ] as [$routeName, $label, $total, $pending, $pendingLabel])
+                    <a href="{{ route($routeName) }}" class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-indigo-300 hover:bg-indigo-50/50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-800 dark:hover:bg-indigo-950/30">
+                        <div class="text-sm font-medium text-slate-600 dark:text-slate-300">{{ $label }}</div>
+                        <div class="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{{ number_format($total) }}</div>
+                        <div class="mt-1 text-xs {{ $pending > 0 ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400' }}">
+                            {{ number_format($pending) }} {{ $pendingLabel }}
+                        </div>
+                    </a>
+                @endforeach
+            </div>
+        </section>
 
         {{-- Charts row --}}
         <div class="grid md:grid-cols-2 gap-4">
@@ -350,8 +386,12 @@
         <div class="flex flex-wrap gap-3">
             <a href="{{ route('admin.reports') }}" class="bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-5 py-2.5 text-sm font-semibold transition">📋 {{ __('Moderate reports') }}</a>
             <a href="{{ route('admin.venues') }}" class="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-5 py-2.5 text-sm font-semibold transition">🏢 {{ __('Approve venues') }}</a>
+            <a href="{{ route('admin.safe-havens.index') }}" class="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-5 py-2.5 text-sm font-semibold transition">{{ __('Manage safe havens') }}</a>
+            <a href="{{ route('admin.evidence-assistant.index') }}" class="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-5 py-2.5 text-sm font-semibold transition">{{ __('Evidence assistant') }}</a>
+            <a href="{{ route('admin.events.index') }}" class="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-5 py-2.5 text-sm font-semibold transition">{{ __('Events & scanner') }}</a>
             @hasrole('super_admin')
                 <a href="{{ route('admin.users') }}" class="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-5 py-2.5 text-sm font-semibold transition">👥 {{ __('Manage users') }}</a>
+                <a href="{{ route('admin.audit-logs.index') }}" class="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-lg px-5 py-2.5 text-sm font-semibold transition">{{ __('Audit log') }}</a>
             @endhasrole
         </div>
     </div>
