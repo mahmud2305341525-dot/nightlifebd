@@ -10,6 +10,6 @@ class SafeHaven extends Model
 
     protected function casts(): array
     {
-        return ['lat' => 'float', 'lng' => 'float'];
+        return ['lat' => 'float', 'lng' => 'float', 'last_verified_at' => 'datetime'];
     }
 }

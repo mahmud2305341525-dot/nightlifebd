@@ -6,6 +6,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
@@ -19,6 +20,8 @@ class User extends Authenticatable
         'name', 'email', 'password',
         'phone', 'gender', 'city', 'is_adult_confirmed', 'trust_score',
         'telegram_chat_id', 'locale', 'is_banned',
+        'admin_managed', 'ban_reason',
+        'email_verified_at',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -30,6 +33,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_adult_confirmed' => 'boolean',
             'is_banned' => 'boolean',
+            'admin_managed' => 'boolean',
             'trust_score' => 'float',
         ];
     }
@@ -82,6 +86,16 @@ class User extends Authenticatable
     public function isStaff(): bool
     {
         return $this->hasAnyRole(['safety_admin', 'super_admin']);
+    }
+
+    public function ownerProfile(): HasOne
+    {
+        return $this->hasOne(VenueOwnerProfile::class);
+    }
+
+    public function isVenueOwner(): bool
+    {
+        return $this->hasRole('venue_partner');
     }
 
     /** Reporter trust = (verified + 1) / (verified + rejected + 2). A new user starts at 0.5. Bounded between 0.10 and 0.90. */

@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Partner;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Venue;
 use App\Services\SafetyScoreService;
 use App\Services\VenueCoachService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class VenueController extends Controller
@@ -46,10 +48,17 @@ class VenueController extends Controller
     public function update(Request $request, Venue $venue, SafetyScoreService $score)
     {
         $this->authorizeVenue($request, $venue);
-        $venue->update($this->validated($request));
-        if ($venue->status === 'approved') {
-            $score->recalcVenue($venue);
-        }
+        DB::transaction(function () use ($request, $venue, $score) {
+            $data = $this->validated($request);
+            $changed = collect(['has_cctv', 'has_guard', 'lighting'])->filter(fn ($field) => array_key_exists($field, $data) && $data[$field] !== $venue->$field)->all();
+            $venue->update($data);
+            if ($changed) {
+                AuditLog::record($request->user()->id, 'venue.safety_fields_changed', ['venue_id' => $venue->id, 'fields' => $changed]);
+            }
+            if ($venue->status === 'approved') {
+                $score->recalcVenue($venue);
+            }
+        });
 
         return redirect()->route('partner.venues.index')->with('status', __('Venue updated.'));
     }

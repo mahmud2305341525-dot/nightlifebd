@@ -8,14 +8,18 @@ use App\Models\Venue;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class EventSubmissionController extends Controller
 {
-    public function create(): View
+    public function create(Request $request): View
     {
         return view('partner.events.create', [
-            'venues' => Venue::approved()->orderBy('name')->get(['id', 'name', 'area', 'lat', 'lng']),
+            'venues' => Venue::approved()
+                ->when(! $request->user()->hasRole('super_admin'), fn ($q) => $q->where('owner_id', $request->user()->id))
+                ->orderBy('name')
+                ->get(['id', 'name', 'area', 'lat', 'lng']),
             'categories' => Event::CATEGORIES,
         ]);
     }
@@ -25,7 +29,12 @@ class EventSubmissionController extends Controller
         $data = $request->validate([
             'title' => ['required', 'string', 'max:150'],
             'category' => ['required', 'in:'.implode(',', array_keys(Event::CATEGORIES))],
-            'venue_id' => ['required', 'exists:venues,id'],
+            'venue_id' => [
+                'required',
+                Rule::exists('venues', 'id')->where(fn ($query) => $request->user()->hasRole('super_admin')
+                    ? $query
+                    : $query->where('owner_id', $request->user()->id)),
+            ],
             'address' => ['required', 'string', 'max:255'],
             'starts_at' => ['required', 'date'],
             'ends_at' => ['required', 'date', 'after:starts_at'],

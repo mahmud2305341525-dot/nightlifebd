@@ -34,6 +34,7 @@ if %ERRORLEVEL% equ 0 (
     echo [INFO] Ensuring MySQL database 'nightlifebd' exists...
     php -r "try { $p=new PDO('mysql:host=127.0.0.1;port=3306','root',''); $p->exec('CREATE DATABASE IF NOT EXISTS nightlifebd CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'); } catch (Exception $e) {}"
     php artisan migrate --force >nul 2>&1
+    php artisan db:seed --class=AdminSeeder --force >nul 2>&1
 ) else (
     echo [INFO] MySQL is not running on port 3306.
     if exist "C:\xampp\mysql\bin\mysqld.exe" (
