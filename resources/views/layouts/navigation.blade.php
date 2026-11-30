@@ -79,6 +79,7 @@
                             </x-slot>
                             <x-slot name="content">
                                 @hasanyrole('venue_partner|super_admin')
+                                    <x-dropdown-link :href="route('partner.dashboard')">{{ __('Owner dashboard') }}</x-dropdown-link>
                                     <x-dropdown-link :href="route('partner.venues.index')">{{ __('My venues') }}</x-dropdown-link>
                                     <x-dropdown-link :href="route('partner.responses.index')">{{ __('Right-of-Reply') }}</x-dropdown-link>
                                 @endhasanyrole
@@ -136,6 +137,7 @@
                 <a href="{{ route($r) }}" class="block {{ $linkClass(false) }}">{{ $label }}</a>
             @endforeach
             @hasanyrole('venue_partner|super_admin')
+                <a href="{{ route('partner.dashboard') }}" class="block {{ $linkClass(false) }}">{{ __('Owner dashboard') }}</a>
                 <a href="{{ route('partner.venues.index') }}" class="block {{ $linkClass(false) }}">{{ __('My venues') }}</a>
                 <a href="{{ route('partner.responses.index') }}" class="block {{ $linkClass(false) }}">{{ __('Right-of-Reply') }}</a>
             @endhasanyrole

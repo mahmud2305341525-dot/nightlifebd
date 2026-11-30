@@ -7,6 +7,7 @@ use App\Models\Report;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\View\View;
 
@@ -27,14 +28,26 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
-        $request->user()->is_adult_confirmed = $request->boolean('is_adult_confirmed');
-
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        $ownerData = [];
+        if ($request->user()->isVenueOwner()) {
+            $ownerData = $request->validate([
+                'business_name' => ['required', 'string', 'max:120'],
+                'phone' => ['required', 'string', 'max:30', 'regex:/^\+?[0-9][0-9 ()-]{7,29}$/'],
+                'trade_license_no' => ['nullable', 'string', 'max:60'],
+                'business_address' => ['nullable', 'string', 'max:255'],
+            ]);
         }
-
-        $request->user()->save();
+        DB::transaction(function () use ($request, $ownerData) {
+            $request->user()->fill($request->safe()->except(array_keys($ownerData)));
+            $request->user()->is_adult_confirmed = $request->boolean('is_adult_confirmed');
+            if ($request->user()->isDirty('email')) {
+                $request->user()->email_verified_at = null;
+            }
+            $request->user()->save();
+            if ($request->user()->isVenueOwner()) {
+                $request->user()->ownerProfile()->updateOrCreate(['user_id' => $request->user()->id], $ownerData);
+            }
+        });
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }

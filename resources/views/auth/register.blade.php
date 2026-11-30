@@ -1,6 +1,42 @@
 <x-guest-layout>
-    <form method="POST" action="{{ route('register') }}">
+    <form method="POST" action="{{ route('register') }}" x-data="{ accountType: '{{ old('account_type', 'user') }}' }">
         @csrf
+
+        <div class="mt-2">
+            <x-input-label :value="__('Account type')" />
+            <div class="mt-2 grid grid-cols-2 gap-2">
+                <label class="cursor-pointer rounded-lg border p-3 text-sm dark:border-slate-700" :class="accountType === 'user' ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950' : ''">
+                    <input type="radio" name="account_type" value="user" x-model="accountType" class="mr-2">
+                    {{ __('Normal user') }}
+                </label>
+                <label class="cursor-pointer rounded-lg border p-3 text-sm dark:border-slate-700" :class="accountType === 'venue_owner' ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950' : ''">
+                    <input type="radio" name="account_type" value="venue_owner" x-model="accountType" class="mr-2">
+                    {{ __('Venue owner') }}
+                </label>
+            </div>
+            <x-input-error :messages="$errors->get('account_type')" class="mt-2" />
+        </div>
+
+        <div x-show="accountType === 'venue_owner'" x-cloak class="mt-4 space-y-4">
+            <div>
+                <x-input-label for="business_name" :value="__('Business / venue name')" />
+                <x-text-input id="business_name" class="block mt-1 w-full" type="text" name="business_name" :value="old('business_name')" autocomplete="organization" />
+                <x-input-error :messages="$errors->get('business_name')" class="mt-2" />
+            </div>
+            <div>
+                <x-input-label for="phone" :value="__('Business phone')" />
+                <x-text-input id="phone" class="block mt-1 w-full" type="tel" name="phone" :value="old('phone')" autocomplete="tel" />
+                <x-input-error :messages="$errors->get('phone')" class="mt-2" />
+            </div>
+            <div>
+                <x-input-label for="trade_license_no" :value="__('Trade licence no. (optional)')" />
+                <x-text-input id="trade_license_no" class="block mt-1 w-full" type="text" name="trade_license_no" :value="old('trade_license_no')" />
+            </div>
+            <div>
+                <x-input-label for="business_address" :value="__('Business address (optional)')" />
+                <x-text-input id="business_address" class="block mt-1 w-full" type="text" name="business_address" :value="old('business_address')" autocomplete="street-address" />
+            </div>
+        </div>
 
         <!-- Name -->
         <div>
