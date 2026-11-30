@@ -29,6 +29,25 @@ class AdminDashboardTest extends TestCase
             ->get('/admin')
             ->assertOk()
             ->assertSee('Analytics Dashboard')
+            ->assertSee('Action queues')
+            ->assertSee(route('admin.takedowns.index'))
+            ->assertSee(route('admin.safe-havens.index'))
+            ->assertSee(route('admin.reports', ['status' => 'pending']))
+            ->assertSee(route('admin.venues', ['status' => 'approved']))
             ->assertSee($venue->name);
+    }
+
+    public function test_admin_can_filter_venue_list_from_approved_venue_dashboard_card(): void
+    {
+        $admin = $this->userWithRole('super_admin');
+        $approved = $this->makeVenue(['name' => 'Approved Dashboard Venue']);
+        $pending = $this->makeVenue(['name' => 'Pending Dashboard Venue', 'status' => 'pending']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.venues', ['status' => 'approved']))
+            ->assertOk()
+            ->assertSee($approved->name)
+            ->assertDontSee($pending->name)
+            ->assertSee('Approved venues');
     }
 }

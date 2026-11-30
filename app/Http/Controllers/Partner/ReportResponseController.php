@@ -13,18 +13,23 @@ class ReportResponseController extends Controller
 {
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'report' => ['sometimes', 'integer', 'min:1'],
+        ]);
         $venueIds = $request->user()->hasRole('super_admin')
             ? Venue::pluck('id')
             : Venue::where('owner_id', $request->user()->id)->pluck('id');
 
         $reports = Report::whereIn('venue_id', $venueIds)
+            ->when(isset($filters['report']), fn ($query) => $query->whereKey($filters['report']))
             ->when(! $request->boolean('pending'), fn ($query) => $query->where('status', 'verified'))
             ->when($request->boolean('pending'), fn ($query) => $query->whereIn('status', ['pending', 'needs_review']))
             ->with(['venue', 'responses.user'])
             ->latest()
             ->paginate(15);
+        $selectedReport = $filters['report'] ?? null;
 
-        return view('partner.responses.index', compact('reports'));
+        return view('partner.responses.index', compact('reports', 'selectedReport'));
     }
 
     public function store(Request $request, Report $report)

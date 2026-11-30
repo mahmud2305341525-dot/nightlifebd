@@ -160,10 +160,14 @@
                 setB(lat, lng);
             };
 
-            // Auto-detect GPS for starting point if destination venue was prefilled from venue/event details
+            // Use a provided start point when available; otherwise ask for GPS for prefilled destinations.
             if (prefill.to_lat && prefill.to_lng) {
                 setB(parseFloat(prefill.to_lat), parseFloat(prefill.to_lng));
-                if (navigator.geolocation) {
+                if (prefill.from_lat && prefill.from_lng) {
+                    setA(parseFloat(prefill.from_lat), parseFloat(prefill.from_lng));
+                    hint.textContent = @json(__('Your location and destination are ready. Computing safe routes…'));
+                    document.getElementById('go').click();
+                } else if (navigator.geolocation) {
                     navigator.geolocation.getCurrentPosition(
                         p => {
                             setA(p.coords.latitude, p.coords.longitude);

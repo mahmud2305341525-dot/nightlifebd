@@ -14,6 +14,13 @@
                 </div>
             @endif
 
+            <section aria-label="{{ __('Quick actions') }}" class="flex flex-wrap gap-3">
+                <a href="{{ route('partner.venues.create') }}" class="inline-flex min-h-11 items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">{{ __('Add a venue') }}</a>
+                <a href="{{ route('partner.venues.index') }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">{{ __('Manage my venues') }}</a>
+                <a href="{{ route('partner.events.create') }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">{{ __('Submit an event') }}</a>
+                <a href="{{ route('partner.responses.index') }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">{{ __('Manage report replies') }} ({{ $kpis['responses_pending'] }})</a>
+            </section>
+
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                 @foreach([
                     __('My venues') => $kpis['venues'],
@@ -54,21 +61,60 @@
                 </div>
             </div>
 
-            <div class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
-                <h3 class="font-semibold">{{ __('Latest verified reports') }}</h3>
+            <section aria-labelledby="owner-events-heading" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 id="owner-events-heading" class="font-semibold">{{ __('Upcoming events') }}</h3>
+                    <a href="{{ route('partner.events.create') }}" class="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">{{ __('Submit an event') }}</a>
+                </div>
+                <div class="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
+                    @forelse($events as $event)
+                        <article class="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <div>
+                                <h4 class="font-medium">{{ $event->title }}</h4>
+                                <p class="text-sm text-slate-500 dark:text-slate-400">{{ $event->venue?->name }} · {{ $event->starts_at?->format('d M Y, h:i A') }}</p>
+                            </div>
+                            <div class="text-sm text-slate-600 dark:text-slate-300">
+                                <span class="capitalize">{{ str_replace('_', ' ', $event->status) }}</span>
+                                · {{ $event->tickets_sold ?? 0 }} {{ __('tickets sold') }}
+                            </div>
+                        </article>
+                    @empty
+                        <p class="py-4 text-sm text-slate-500 dark:text-slate-400">{{ __('No upcoming events for your venues.') }}</p>
+                    @endforelse
+                </div>
+                <a href="{{ route('events.index') }}" class="mt-2 inline-block text-sm text-indigo-600 dark:text-indigo-400 hover:underline">{{ __('Browse all events') }}</a>
+            </section>
+
+            <section aria-labelledby="owner-reports-heading" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 id="owner-reports-heading" class="font-semibold">{{ __('Latest verified reports') }}</h3>
+                    <a href="{{ route('partner.responses.index') }}" class="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline">{{ __('Open Right-of-Reply') }}</a>
+                </div>
                 <div class="mt-3 overflow-x-auto">
                     <table class="w-full text-sm">
-                        @foreach($reports as $report)
-                            <tr class="border-t dark:border-slate-700">
-                                <td class="py-3">{{ $report->category ? __(ucfirst(str_replace('_',' ', $report->category))) : __('Other') }}</td>
-                                <td>{{ __('Severity') }} {{ $report->severity }}</td>
-                                <td>{{ $report->incident_time?->format('Y-m-d') }}</td>
-                                <td class="text-right"><a class="text-indigo-600" href="{{ route('venues.show', $report->venue_id) }}">{{ __('Reply') }}</a></td>
+                        <thead>
+                            <tr class="text-left text-xs text-slate-500 dark:text-slate-400">
+                                <th scope="col" class="py-2 pe-3">{{ __('Category') }}</th>
+                                <th scope="col" class="py-2 pe-3">{{ __('Severity') }}</th>
+                                <th scope="col" class="py-2 pe-3">{{ __('Incident date') }}</th>
+                                <th scope="col" class="py-2 text-right">{{ __('Action') }}</th>
                             </tr>
-                        @endforeach
+                        </thead>
+                        <tbody>
+                            @forelse($reports as $report)
+                                <tr class="border-t dark:border-slate-700">
+                                    <td class="py-3 pe-3">{{ $report->category ? __(ucfirst(str_replace('_',' ', $report->category))) : __('Other') }}</td>
+                                    <td class="pe-3">{{ __('Severity') }} {{ $report->severity }}</td>
+                                    <td class="pe-3">{{ $report->incident_time?->format('Y-m-d') }}</td>
+                                    <td class="text-right"><a class="inline-flex min-h-11 items-center text-indigo-600 dark:text-indigo-400 hover:underline" href="{{ route('partner.responses.index', ['report' => $report->id]) }}#report-{{ $report->id }}">{{ __('Reply') }}</a></td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="4" class="py-4 text-slate-500 dark:text-slate-400">{{ __('No verified reports for your venues yet.') }}</td></tr>
+                            @endforelse
+                        </tbody>
                     </table>
                 </div>
-            </div>
+            </section>
 
             <p class="text-xs text-slate-500">{{ __('Community-sourced and advisory. This information does not replace emergency services (999).') }}</p>
         </div>

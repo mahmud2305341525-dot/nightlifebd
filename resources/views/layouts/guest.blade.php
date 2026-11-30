@@ -37,6 +37,7 @@
         </script>
     </head>
     <body class="font-sans text-gray-900 dark:text-gray-100 antialiased bg-gray-100 dark:bg-slate-950 transition-colors duration-150 relative">
+        <a href="#main-content" class="skip-link">{{ __('Skip to main content') }}</a>
         <div class="absolute top-4 right-4 flex items-center gap-2">
             <button type="button" onclick="toggleNightMode()" class="p-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-xs flex items-center gap-1 cursor-pointer" title="{{ __('Toggle Night Vision Mode') }}" aria-label="{{ __('Toggle Night Vision Mode') }}">
                 <span class="night-icon">🌙</span>
@@ -48,14 +49,14 @@
         </div>
         <div class="min-h-screen flex flex-col sm:justify-center items-center pt-6 sm:pt-0">
             <div>
-                <a href="/">
+                <a href="{{ route('home') }}" aria-label="{{ __('NightLifeBD home') }}">
                     <x-application-logo class="w-20 h-20 fill-current text-indigo-600 dark:text-indigo-400" />
                 </a>
             </div>
 
-            <div class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white dark:bg-slate-900 shadow-md border border-slate-200 dark:border-slate-800 overflow-hidden sm:rounded-lg">
+            <main id="main-content" tabindex="-1" class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white dark:bg-slate-900 shadow-md border border-slate-200 dark:border-slate-800 overflow-hidden sm:rounded-lg">
                 {{ $slot }}
-            </div>
+            </main>
         </div>
     </body>
 </html>
