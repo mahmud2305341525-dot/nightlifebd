@@ -95,6 +95,7 @@ class DashboardController extends Controller
 
         // Top 5 hotspot venues (most verified incident reports in 30 days)
         $hotspots = Venue::approved()
+            ->with('scores')
             ->withCount(['reports as incident_count' => function ($q) use ($thirtyDaysAgo) {
                 $q->verified()->where('kind', 'incident')->where('created_at', '>=', $thirtyDaysAgo);
             }])

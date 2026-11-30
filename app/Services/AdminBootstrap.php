@@ -33,7 +33,8 @@ class AdminBootstrap
         }
 
         return DB::transaction(function () use ($name, $email, $password) {
-            $user = User::updateOrCreate(['email' => $email], [
+            $user = User::firstOrNew(['email' => $email]);
+            $user->fill([
                 'name' => $name,
                 'email_verified_at' => now(),
                 'is_adult_confirmed' => true,
@@ -41,9 +42,10 @@ class AdminBootstrap
                 'is_banned' => false,
                 'ban_reason' => null,
             ]);
-            if (! Hash::check($password, $user->password)) {
-                $user->forceFill(['password' => Hash::make($password)])->save();
+            if (! $user->exists || ! Hash::check($password, (string) $user->password)) {
+                $user->forceFill(['password' => Hash::make($password)]);
             }
+            $user->save();
             $user->syncRoles(['super_admin']);
 
             User::where('admin_managed', true)

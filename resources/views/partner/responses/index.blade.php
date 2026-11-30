@@ -12,6 +12,13 @@
             <p>{{ __('As a verified venue partner, you have the right to respond to community reports concerning your venues. Approved responses will appear publicly beside the report as official statements. Community reports cannot be altered or removed.') }}</p>
         </div>
 
+        @if ($selectedReport)
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+                <span>{{ __('Showing the selected report.') }}</span>
+                <a href="{{ route('partner.responses.index') }}" class="font-medium text-indigo-600 underline dark:text-indigo-400">{{ __('Show all reports') }}</a>
+            </div>
+        @endif
+
         @if (session('status'))
             <div class="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-sm p-3 rounded-lg">
                 {{ session('status') }}
@@ -19,7 +26,7 @@
         @endif
 
         @forelse ($reports as $r)
-            <div class="bg-white dark:bg-slate-900 rounded-xl shadow-sm p-5 space-y-3 border border-slate-200 dark:border-slate-800">
+            <div id="report-{{ $r->id }}" class="bg-white dark:bg-slate-900 rounded-xl shadow-sm p-5 space-y-3 border border-slate-200 dark:border-slate-800">
                 <div class="flex justify-between items-start">
                     <div>
                         <span class="font-bold text-slate-900 dark:text-slate-100">{{ $r->venue->name }}</span>

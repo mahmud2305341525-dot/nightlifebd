@@ -103,9 +103,17 @@
                         <div class="text-right text-xs flex-shrink-0 space-y-1">
                             <div class="font-bold">${(h.distance_m/1000).toFixed(1)} km</div>
                             <div class="text-slate-500">~${h.eta_min} min</div>
-                            <a class="inline-block text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-semibold hover:bg-indigo-100 transition" target="_blank" rel="noopener"
-                                href="https://www.google.com/maps/dir/${me.lat},${me.lng}/${h.lat},${h.lng}">{{ __('Directions') }}</a>
+                            <a class="route-link inline-block text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-semibold hover:bg-indigo-100 transition"
+                                href="{{ route('route.index') }}">{{ __('View route') }}</a>
                         </div>`;
+                    const routeParams = new URLSearchParams({
+                        from_lat: String(me.lat),
+                        from_lng: String(me.lng),
+                        to_lat: String(h.lat),
+                        to_lng: String(h.lng),
+                        venue_name: h.name,
+                    });
+                    li.querySelector('.route-link').href = `{{ route('route.index') }}?${routeParams.toString()}`;
                     list.appendChild(li);
                 });
             }

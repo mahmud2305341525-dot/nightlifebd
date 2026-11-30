@@ -230,7 +230,7 @@
                 document.getElementById('feed-time').textContent = '{{ __('Updated') }} ' + new Date().toLocaleTimeString('en-BD', { hour:'2-digit', minute:'2-digit' });
 
                 if (!data.length) {
-                    list.innerHTML = '<p class="text-sm text-slate-500 dark:text-slate-400 py-3 text-center">{{ __('No verified incident reports in the last 2 hours. The area looks calm! ✅') }}</p>';
+                    list.innerHTML = '<p class="text-sm text-slate-500 dark:text-slate-400 py-3 text-center">{{ __('No verified incident reports in the last 2 hours. No reports does not guarantee safety.') }}</p>';
                     return;
                 }
 
