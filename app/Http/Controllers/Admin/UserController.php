@@ -51,7 +51,7 @@ class UserController extends Controller
             }
             $roles = match ($d['role']) {
                 'venue_partner' => ['user', 'venue_partner'],
-                'event_organizer' => ['user', 'event_organizer'],
+                'event_organizer' => ['event_organizer'],
                 'safety_admin' => ['safety_admin'],
                 'super_admin' => ['super_admin'],
                 default => ['user'],

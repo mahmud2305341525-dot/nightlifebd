@@ -82,6 +82,8 @@ jobs:
         run: npm run build
 
       - name: Verify database migrations integrity
+        env:
+          DB_DATABASE: database/database.sqlite
         run: |
           touch database/database.sqlite
           php artisan migrate --force --database=sqlite
@@ -96,6 +98,8 @@ jobs:
         run: composer test:smoke
 
       - name: Run NightLifeBD preflight
+        env:
+          DB_DATABASE: database/database.sqlite
         run: php artisan nightlife:preflight
 
       - name: Run AI Classification Evaluation Gate
