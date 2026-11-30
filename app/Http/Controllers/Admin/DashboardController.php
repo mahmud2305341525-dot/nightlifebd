@@ -5,8 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Report;
+use App\Models\ReportAppeal;
+use App\Models\ReportFlag;
+use App\Models\TakedownRequest;
 use App\Models\User;
 use App\Models\Venue;
+use App\Models\VenueClaim;
+use App\Models\VenueOwnerProfile;
 use App\Services\AiTaskService;
 use App\Services\IncidentEvaluationService;
 use Illuminate\Http\Request;
@@ -103,6 +108,14 @@ class DashboardController extends Controller
         $activeUsersWeek = User::where('updated_at', '>=', $sevenDaysAgo)->count();
         $newUsersWeek = User::where('created_at', '>=', $sevenDaysAgo)->count();
         $bannedUsers = User::where('is_banned', true)->count();
+        $registeredOwners = VenueOwnerProfile::count();
+        $ownersAwaitingVerification = VenueOwnerProfile::where('verification_status', 'pending')->count();
+        $pendingClaims = VenueClaim::where('status', 'pending')->count();
+        $pendingTakedowns = TakedownRequest::where('status', 'pending')->count();
+        $pendingAppeals = ReportAppeal::where('status', 'pending')->count();
+        $openFlags = ReportFlag::where('status', 'pending')->count();
+        $recentAuditEntries = AuditLog::with('user:id,name')->latest()->limit(10)->get();
+        $ownerSafetyEdits = AuditLog::where('action', 'venue.safety_fields_changed')->where('created_at', '>=', $thirtyDaysAgo)->count();
 
         // --- Moderation stats ---
         $pendingReports = $reportCounts['pending'] ?? 0;
@@ -130,7 +143,8 @@ class DashboardController extends Controller
             'venueCount', 'pendingVenues', 'scoreDistribution', 'hotspots',
             'totalUsers', 'activeUsersWeek', 'newUsersWeek', 'bannedUsers',
             'pendingReports', 'avgResolutionHours', 'recentActions',
-            'evaluation', 'evalFrom', 'evalTo', 'evalCategory', 'evalSource', 'aiUsage'
+            'evaluation', 'evalFrom', 'evalTo', 'evalCategory', 'evalSource', 'aiUsage', 'registeredOwners', 'ownersAwaitingVerification', 'pendingClaims', 'pendingTakedowns',
+            'pendingAppeals', 'openFlags', 'recentAuditEntries', 'ownerSafetyEdits'
         ));
     }
 }

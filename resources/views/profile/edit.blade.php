@@ -13,6 +13,25 @@
                 </div>
             </div>
 
+            @if(auth()->user()->isVenueOwner())
+            <div class="p-4 sm:p-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow sm:rounded-lg">
+                <div class="max-w-xl">
+                    <form method="POST" action="{{ route('profile.update') }}" class="space-y-4">
+                        @csrf @method('patch')
+                        <h2 class="text-lg font-medium">{{ __('Venue owner business profile') }}</h2>
+                        @foreach(['business_name' => __('Business / venue name'), 'phone' => __('Business phone'), 'trade_license_no' => __('Trade licence no.'), 'business_address' => __('Business address')] as $field => $label)
+                            <div>
+                                <x-input-label :for="$field" :value="$label" />
+                                <x-text-input :id="$field" class="block mt-1 w-full" type="text" :name="$field" :value="old($field, auth()->user()->ownerProfile?->$field)" />
+                                <x-input-error :messages="$errors->get($field)" class="mt-2" />
+                            </div>
+                        @endforeach
+                        <x-primary-button>{{ __('Save business profile') }}</x-primary-button>
+                    </form>
+                </div>
+            </div>
+            @endif
+
             <div class="p-4 sm:p-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow sm:rounded-lg">
                 <div class="max-w-xl">
                     @include('profile.partials.update-password-form')

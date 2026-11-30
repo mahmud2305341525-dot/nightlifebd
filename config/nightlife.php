@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'admin' => [
+        'name' => env('ADMIN_NAME', 'NightLifeBD Admin'),
+        'email' => env('ADMIN_EMAIL'),
+        'password' => env('ADMIN_PASSWORD'),
+    ],
     /*
     |--------------------------------------------------------------------------
     | Demo Mode

@@ -6,6 +6,7 @@ use App\Models\Venue;
 use App\Models\VenueClaim;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class VenueClaimController extends Controller
 {
@@ -19,22 +20,41 @@ class VenueClaimController extends Controller
         ]);
         abort_if(! $request->user(), 403);
 
-        $existing = VenueClaim::where('venue_id', $venue->id)
+        $pending = VenueClaim::where('venue_id', $venue->id)
             ->where('user_id', $request->user()->id)
             ->where('status', 'pending')
             ->exists();
-        abort_if($existing, 422, __('A pending claim already exists for this venue.'));
+        abort_if($pending, 422, __('A pending claim already exists for this venue.'));
 
         $path = $request->file('evidence')->store('venue_claims', 'local');
-        VenueClaim::create([
-            'venue_id' => $venue->id,
-            'user_id' => $request->user()->id,
-            'evidence_path' => $path,
-            'phone' => $data['phone'] ?? null,
-            'email' => $data['email'] ?? null,
-            'note' => $data['note'] ?? null,
-            'status' => 'pending',
-        ]);
+        DB::transaction(function () use ($venue, $request, $data, $path) {
+            $claim = VenueClaim::where('venue_id', $venue->id)
+                ->where('user_id', $request->user()->id)
+                ->whereIn('status', ['rejected', 'withdrawn'])
+                ->latest()
+                ->lockForUpdate()
+                ->first();
+            if ($claim) {
+                $claim->update([
+                    'evidence_path' => $path,
+                    'phone' => $data['phone'] ?? null,
+                    'email' => $data['email'] ?? null,
+                    'note' => $data['note'] ?? null,
+                    'status' => 'pending',
+                    'reviewed_at' => null,
+                ]);
+            } else {
+                VenueClaim::create([
+                    'venue_id' => $venue->id,
+                    'user_id' => $request->user()->id,
+                    'evidence_path' => $path,
+                    'phone' => $data['phone'] ?? null,
+                    'email' => $data['email'] ?? null,
+                    'note' => $data['note'] ?? null,
+                    'status' => 'pending',
+                ]);
+            }
+        });
 
         return back()->with('status', __('Venue claim submitted for moderator review.'));
     }

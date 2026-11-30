@@ -1,0 +1,2 @@
+<x-app-layout><div class="max-w-5xl mx-auto p-4"><h1 class="text-xl font-bold mb-4">{{ __('Audit logs') }}</h1>
+<div class="divide-y border rounded bg-white dark:bg-slate-900">@foreach($logs as $log)<div class="p-3 text-sm"><b>{{ $log->action }}</b><span class="text-slate-500"> · {{ $log->user?->name ?? __('System') }} · {{ $log->created_at }}</span><pre class="mt-1 whitespace-pre-wrap text-xs">{{ json_encode($log->meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre></div>@endforeach</div>{{ $logs->links() }}</div></x-app-layout>

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Models\VenueOwnerProfile;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -35,6 +36,15 @@ class DemoDataSeeder extends Seeder
                 'email_verified_at' => now(),
             ]);
             $user->syncRoles([$role]);
+        }
+
+        $partner = User::where('email', 'partner@test.com')->first();
+        if ($partner) {
+            VenueOwnerProfile::updateOrCreate(['user_id' => $partner->id], [
+                'business_name' => 'Test Partner Venue',
+                'phone' => '+8801700000000',
+                'verification_status' => 'approved',
+            ]);
         }
 
         foreach ([['Rafi', 0.85], ['Nusrat', 0.90], ['Tanvir', 0.70], ['Mim', 0.60], ['Sakib', 0.50], ['Anika', 0.80]] as [$name, $trust]) {
