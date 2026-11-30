@@ -12,7 +12,7 @@ use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
-    public const ROLES = ['user', 'venue_partner', 'safety_admin', 'super_admin'];
+    public const ROLES = ['user', 'venue_partner', 'event_organizer', 'safety_admin', 'super_admin'];
 
     public function index(Request $request)
     {
@@ -51,7 +51,7 @@ class UserController extends Controller
             }
             $roles = match ($d['role']) {
                 'venue_partner' => ['user', 'venue_partner'],
-                'event_organizer' => ['user', 'event_organizer'],
+                'event_organizer' => ['event_organizer'],
                 'safety_admin' => ['safety_admin'],
                 'super_admin' => ['super_admin'],
                 default => ['user'],

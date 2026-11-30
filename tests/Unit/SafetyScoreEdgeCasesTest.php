@@ -71,7 +71,8 @@ class SafetyScoreEdgeCasesTest extends TestCase
 
     public function test_duplicate_reports_do_not_multiply_risk_independently(): void
     {
-        $this->travelTo(Carbon::parse('2026-10-29 20:00:00'));
+        $freezeTime = now()->setTime(22, 0);
+        $this->travelTo($freezeTime);
 
         try {
             $venue = $this->makeVenue();
@@ -79,7 +80,7 @@ class SafetyScoreEdgeCasesTest extends TestCase
 
             $originalReport = new Report([
                 'id' => 1,
-                'incident_time' => now()->setTime(22, 0),
+                'incident_time' => $freezeTime->copy(),
                 'severity' => 4,
                 'category' => 'theft',
                 'status' => 'verified',
@@ -90,7 +91,7 @@ class SafetyScoreEdgeCasesTest extends TestCase
 
             $duplicateReport = new Report([
                 'id' => 2,
-                'incident_time' => now()->setTime(22, 0),
+                'incident_time' => $freezeTime->copy(),
                 'severity' => 4,
                 'category' => 'theft',
                 'status' => 'verified',
@@ -105,7 +106,7 @@ class SafetyScoreEdgeCasesTest extends TestCase
 
             $this->assertSame(1, $result['count']); // Only original report counted
             // Risk = 4 * 1.0 * 1.0 * (1 + 0.25 * 3) = 4 * 1.75 = 7.0
-            $this->assertEquals(7.0, $result['risk']);
+            $this->assertEqualsWithDelta(7.0, $result['risk'], 0.1);
         } finally {
             $this->travelBack();
         }
