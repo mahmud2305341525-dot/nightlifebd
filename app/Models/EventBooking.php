@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class EventBooking extends Model
@@ -17,9 +18,12 @@ class EventBooking extends Model
     {
         return [
             'quantity' => 'integer',
-            'unit_price' => 'float',
-            'total_price' => 'float',
+            'unit_price' => 'decimal:2',
+            'total_price' => 'decimal:2',
             'checked_in_at' => 'datetime',
+            'payment_expires_at' => 'datetime',
+            'webhook_verified_at' => 'datetime',
+            'refunded_at' => 'datetime',
         ];
     }
 
@@ -58,6 +62,11 @@ class EventBooking extends Model
         return $this->belongsTo(User::class, 'checked_in_by');
     }
 
+    public function paymentEvents(): HasMany
+    {
+        return $this->hasMany(PaymentEvent::class, 'event_booking_id');
+    }
+
     public function isCheckedIn(): bool
     {
         return $this->status === 'checked_in';
@@ -66,6 +75,41 @@ class EventBooking extends Model
     public function isCancelled(): bool
     {
         return $this->status === 'cancelled';
+    }
+
+    public function isPendingPayment(): bool
+    {
+        return $this->status === 'pending_payment' || in_array($this->payment_status, ['pending', 'processing'], true);
+    }
+
+    public function isPaymentFailed(): bool
+    {
+        return $this->payment_status === 'failed';
+    }
+
+    public function isPaid(): bool
+    {
+        return in_array($this->payment_status, ['paid', 'free'], true);
+    }
+
+    public function isRefundPending(): bool
+    {
+        return $this->payment_status === 'refund_pending';
+    }
+
+    public function isRefunded(): bool
+    {
+        return $this->payment_status === 'refunded';
+    }
+
+    public function isExpired(): bool
+    {
+        return $this->payment_status === 'expired';
+    }
+
+    public function isActivePass(): bool
+    {
+        return $this->status === 'confirmed' && $this->isPaid();
     }
 
     public function markCheckedIn(User $officer): void

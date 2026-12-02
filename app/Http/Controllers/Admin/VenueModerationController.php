@@ -18,7 +18,7 @@ class VenueModerationController extends Controller
         ])['status'] ?? 'pending';
 
         return view('admin.venues', [
-            'venues' => Venue::with('owner:id,name')->where('status', $status)->latest()->get(),
+            'venues' => Venue::with('owner:id,name')->where('status', $status)->latest()->paginate(20)->withQueryString(),
             'status' => $status,
         ]);
     }

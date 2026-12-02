@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Event;
-use App\Models\Venue;
 use App\Services\GeocodingService;
 use App\Services\RouteService;
+use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
 use Illuminate\Http\Request;
 
@@ -44,7 +44,7 @@ class RouteController extends Controller
         ], fn ($v) => $v !== null && $v !== '');
 
         return view('route.index', [
-            'venues' => Venue::approved()->where('is_restricted', false)->orderBy('name')->get(['id', 'name', 'lat', 'lng']),
+            'venues' => PublicCatalogCache::approvedPublicVenues(),
             'prefill' => $prefill,
             'buckets' => TimeBucket::labels(),
             'bucket' => TimeBucket::current(),

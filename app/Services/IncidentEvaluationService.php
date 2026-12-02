@@ -201,7 +201,8 @@ class IncidentEvaluationService
 
         $query = Report::query()
             ->whereNotNull('category')
-            ->whereNotNull('ai_category');
+            ->whereNotNull('ai_category')
+            ->select(['id', 'category', 'ai_category', 'severity', 'ai_severity', 'analysis_source']);
 
         if ($from) {
             $query->where('created_at', '>=', $from);
@@ -216,8 +217,59 @@ class IncidentEvaluationService
             $query->where('analysis_source', $sourceFilter);
         }
 
-        $reports = $query->get();
-        $total = $reports->count();
+        // Initialize confusion matrix: [actual_ground_truth][predicted_by_ai]
+        $matrix = [];
+        foreach ($categories as $actual) {
+            foreach ($categories as $predicted) {
+                $matrix[$actual][$predicted] = 0;
+            }
+        }
+
+        $total = 0;
+        $correctCategory = 0;
+        $severityExact = 0;
+        $severityDiffSum = 0;
+
+        $sourceStats = [
+            'gemini' => ['total' => 0, 'correct' => 0, 'severity_exact' => 0],
+            'keyword' => ['total' => 0, 'correct' => 0, 'severity_exact' => 0],
+        ];
+
+        $query->chunkById(500, function ($reports) use (&$total, &$matrix, &$correctCategory, &$severityExact, &$severityDiffSum, &$sourceStats) {
+            foreach ($reports as $r) {
+                $total++;
+                $actualCat = $r->category;
+                $predCat = $r->ai_category;
+                $actualSev = (int) $r->severity;
+                $predSev = (int) ($r->ai_severity ?? $r->severity);
+                $src = ($r->analysis_source === 'gemini') ? 'gemini' : 'keyword';
+
+                if (isset($matrix[$actualCat][$predCat])) {
+                    $matrix[$actualCat][$predCat]++;
+                }
+
+                $catMatch = ($predCat === $actualCat);
+                if ($catMatch) {
+                    $correctCategory++;
+                }
+
+                $sevMatch = ($predSev === $actualSev);
+                if ($sevMatch) {
+                    $severityExact++;
+                }
+                $severityDiffSum += abs($predSev - $actualSev);
+
+                if (isset($sourceStats[$src])) {
+                    $sourceStats[$src]['total']++;
+                    if ($catMatch) {
+                        $sourceStats[$src]['correct']++;
+                    }
+                    if ($sevMatch) {
+                        $sourceStats[$src]['severity_exact']++;
+                    }
+                }
+            }
+        });
 
         if ($total === 0) {
             return [
@@ -230,56 +282,6 @@ class IncidentEvaluationService
                 'confusion_matrix' => [],
                 'source_breakdown' => [],
             ];
-        }
-
-        // Initialize confusion matrix: [actual_ground_truth][predicted_by_ai]
-        $matrix = [];
-        foreach ($categories as $actual) {
-            foreach ($categories as $predicted) {
-                $matrix[$actual][$predicted] = 0;
-            }
-        }
-
-        $correctCategory = 0;
-        $severityExact = 0;
-        $severityDiffSum = 0;
-
-        $sourceStats = [
-            'gemini' => ['total' => 0, 'correct' => 0, 'severity_exact' => 0],
-            'keyword' => ['total' => 0, 'correct' => 0, 'severity_exact' => 0],
-        ];
-
-        foreach ($reports as $r) {
-            $actualCat = $r->category;
-            $predCat = $r->ai_category;
-            $actualSev = (int) $r->severity;
-            $predSev = (int) ($r->ai_severity ?? $r->severity);
-            $src = ($r->analysis_source === 'gemini') ? 'gemini' : 'keyword';
-
-            if (isset($matrix[$actualCat][$predCat])) {
-                $matrix[$actualCat][$predCat]++;
-            }
-
-            $catMatch = ($predCat === $actualCat);
-            if ($catMatch) {
-                $correctCategory++;
-            }
-
-            $sevMatch = ($predSev === $actualSev);
-            if ($sevMatch) {
-                $severityExact++;
-            }
-            $severityDiffSum += abs($predSev - $actualSev);
-
-            if (isset($sourceStats[$src])) {
-                $sourceStats[$src]['total']++;
-                if ($catMatch) {
-                    $sourceStats[$src]['correct']++;
-                }
-                if ($sevMatch) {
-                    $sourceStats[$src]['severity_exact']++;
-                }
-            }
         }
 
         $catMetrics = [];

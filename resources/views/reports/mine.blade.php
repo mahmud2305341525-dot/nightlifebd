@@ -25,8 +25,9 @@
                 @if ($r->photos->isNotEmpty())
                     <div class="flex gap-2 mt-2">
                         @foreach ($r->photos as $photo)
-                            <a href="{{ $photo->url() }}" target="_blank" class="block">
-                                <img src="{{ $photo->thumbUrl() }}" alt="{{ __('Evidence photo') }}" class="w-14 h-14 object-cover rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition">
+                            <a href="{{ $photo->url() }}" target="_blank" class="block text-center">
+                                <img src="{{ $photo->thumbUrl() }}" alt="{{ __('Evidence photo') }}" loading="lazy" decoding="async" class="w-14 h-14 object-cover rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition">
+                                <span class="block text-[10px] mt-0.5 text-slate-400">{{ $photo->is_public ? __('Public') : __('Private') }}</span>
                             </a>
                         @endforeach
                     </div>

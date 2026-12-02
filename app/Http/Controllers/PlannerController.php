@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Venue;
 use App\Services\NightPlannerService;
+use App\Support\PublicCatalogCache;
 use Illuminate\Http\Request;
 
 class PlannerController extends Controller
 {
     public function index()
     {
-        return view('planner.index', ['areas' => Venue::approved()->distinct()->orderBy('area')->pluck('area'), 'result' => null]);
+        return view('planner.index', ['areas' => PublicCatalogCache::venueAreas(), 'result' => null]);
     }
 
     public function generate(Request $request, NightPlannerService $planner)
@@ -31,7 +31,7 @@ class PlannerController extends Controller
         ], (bool) $request->user()?->is_adult_confirmed);
 
         return view('planner.index', [
-            'areas' => Venue::approved()->distinct()->orderBy('area')->pluck('area'),
+            'areas' => PublicCatalogCache::venueAreas(),
             'result' => $result,
         ]);
     }

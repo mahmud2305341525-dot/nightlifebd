@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Services\StaffAuthorizationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -30,7 +31,7 @@ class UserController extends Controller
         return view('admin.users', ['users' => $users, 'roles' => self::ROLES]);
     }
 
-    public function update(Request $request, User $user)
+    public function update(Request $request, User $user, StaffAuthorizationService $staffAuth)
     {
         $d = $request->validate([
             'role' => ['required', Rule::in(self::ROLES)],
@@ -40,15 +41,23 @@ class UserController extends Controller
         abort_if($user->id === $request->user()->id, 422, 'You cannot change your own role or ban yourself.');
         abort_if($user->admin_managed, 422, 'Environment-managed administrators cannot be modified from the UI.');
 
-        DB::transaction(function () use ($request, $user, $d) {
-            if ($request->boolean('is_banned') && $user->hasRole('super_admin')
-                && User::role('super_admin')->whereKeyNot($user->id)->count() === 0) {
-                abort(422, 'The last super administrator cannot be banned.');
+        DB::transaction(function () use ($request, $user, $d, $staffAuth) {
+            // Lock all super_admin rows in ascending ID order before mutating privileges to prevent concurrent bypass/deadlock.
+            $staffAuth->lockActiveSuperAdmins();
+
+            $actor = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            abort_unless($actor->hasRole('super_admin') && ! $actor->is_banned, 403);
+
+            $target = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if ($request->boolean('is_banned')) {
+                $staffAuth->assertCanBanOrSuspend($actor, $target, false);
             }
-            if (in_array($d['role'], ['super_admin', 'safety_admin'], true) && $user->hasRole('super_admin') && $d['role'] !== 'super_admin'
-                && User::role('super_admin')->whereKeyNot($user->id)->count() === 0) {
-                abort(422, 'The last super administrator cannot be demoted.');
+
+            if ($d['role'] !== 'super_admin') {
+                $staffAuth->assertAnotherActiveSuperAdminRemains($target);
             }
+
             $roles = match ($d['role']) {
                 'venue_partner' => ['user', 'venue_partner'],
                 'event_organizer' => ['event_organizer'],
@@ -56,14 +65,19 @@ class UserController extends Controller
                 'super_admin' => ['super_admin'],
                 default => ['user'],
             };
-            $user->syncRoles(array_map(fn ($role) => Role::findOrCreate($role), $roles));
+            $target->syncRoles(array_map(fn ($role) => Role::findOrCreate($role), $roles));
             $banned = $request->boolean('is_banned');
-            $user->update([
+            $target->forceFill([
                 'is_banned' => $banned,
                 'ban_reason' => $banned ? ($d['ban_reason'] ?? null) : null,
-            ]);
-            AuditLog::record($request->user()->id, 'user.updated', ['user_id' => $user->id, 'role' => $d['role'], 'banned' => $banned]);
-        });
+            ])->save();
+
+            if ($banned) {
+                $staffAuth->revokeSessions($target);
+            }
+
+            AuditLog::record($request->user()->id, 'user.updated', ['user_id' => $target->id, 'role' => $d['role'], 'banned' => $banned]);
+        }, 3);
 
         return back()->with('status', __('User updated.'));
     }

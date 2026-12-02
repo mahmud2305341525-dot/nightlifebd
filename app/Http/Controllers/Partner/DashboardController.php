@@ -41,18 +41,25 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
-        $bookings = EventBooking::whereHas('event', fn ($query) => $query->whereIn('venue_id', $venueIds));
-        $ticketsSold = (clone $bookings)
-            ->whereIn('status', ['confirmed', 'checked_in'])
-            ->sum('quantity');
-        $ticketRevenue = (float) (clone $bookings)
-            ->whereIn('payment_status', ['paid', 'free'])
-            ->whereIn('status', ['confirmed', 'checked_in'])
-            ->sum('total_price');
+        $eventIds = $venues->flatMap(fn ($v) => $v->events->pluck('id'))->unique()->values();
+        $bookingStats = $eventIds->isNotEmpty()
+            ? EventBooking::whereIn('event_id', $eventIds)
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN status IN ('confirmed', 'checked_in') THEN quantity ELSE 0 END), 0) as tickets_sold,
+                    COALESCE(SUM(CASE WHEN payment_status IN ('paid', 'free') AND status IN ('confirmed', 'checked_in') THEN total_price ELSE 0 END), 0) as ticket_revenue
+                ")
+                ->first()
+            : null;
+        $ticketsSold = (int) ($bookingStats->tickets_sold ?? 0);
+        $ticketRevenue = (float) ($bookingStats->ticket_revenue ?? 0.0);
 
         $pendingResponses = ReportResponse::whereIn('venue_id', $venueIds)->where('status', 'pending')->count();
 
         $myProfile = $request->user()->ownerProfile;
+        $upcomingEventCount = $venues->flatMap->events
+            ->filter(fn ($e) => $e->ends_at >= now() && $e->status !== 'cancelled')
+            ->count();
+
         $kpis = [
             'venues' => $venues->count(),
             'approved_venues' => $venues->where('status', 'approved')->count(),
@@ -63,10 +70,7 @@ class DashboardController extends Controller
             'verified_incidents' => Report::whereIn('venue_id', $venueIds)->where('status', 'verified')->where('incident_time', '>=', now()->subDays(30))->count(),
             'responses_pending' => $pendingResponses,
             'favourites' => $venues->sum('favourites_count'),
-            'upcoming_events' => Event::whereIn('venue_id', $venueIds)
-                ->where('ends_at', '>=', now())
-                ->where('status', '!=', 'cancelled')
-                ->count(),
+            'upcoming_events' => $upcomingEventCount,
             'tickets_sold' => $ticketsSold,
             'ticket_revenue' => $ticketRevenue,
         ];

@@ -100,6 +100,11 @@ class Report extends Model
         return $this->hasMany(ReportFlag::class);
     }
 
+    public function appeals(): HasMany
+    {
+        return $this->hasMany(ReportAppeal::class);
+    }
+
     /** Is this a venue review with a star rating? */
     public function isReview(): bool
     {

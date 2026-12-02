@@ -31,7 +31,7 @@
                     @foreach ($main as [$r, $label, $pattern])
                         <a href="{{ route($r) }}" class="{{ $linkClass(request()->routeIs($pattern)) }}" aria-current="{{ request()->routeIs($pattern) ? 'page' : 'false' }}">{{ $label }}</a>
                     @endforeach
-                    @if (config('nightlife.demo_enabled', false))
+                    @if (! app()->isProduction() && config('nightlife.demo_enabled', false) && auth()->user()?->isStaff())
                         <a href="{{ route('demo.index') }}" class="px-2.5 py-1 rounded-md text-xs font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 hover:bg-amber-200 dark:hover:bg-amber-900 transition flex items-center gap-1">
                             <span>⚡</span> <span>Demo Hub</span>
                         </a>
@@ -137,7 +137,7 @@
         @foreach ($main as [$r, $label, $pattern])
             <a href="{{ route($r) }}" class="block {{ $linkClass(request()->routeIs($pattern)) }}" aria-current="{{ request()->routeIs($pattern) ? 'page' : 'false' }}">{{ $label }}</a>
         @endforeach
-        @if (config('nightlife.demo_enabled', false))
+        @if (! app()->isProduction() && config('nightlife.demo_enabled', false) && auth()->user()?->isStaff())
             <a href="{{ route('demo.index') }}" class="block px-3 py-2 rounded-md text-sm font-bold bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
                 ⚡ Demo Hub (Simulator)
             </a>

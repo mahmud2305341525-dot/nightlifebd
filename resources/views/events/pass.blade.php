@@ -74,7 +74,7 @@
                     <div>
                         <span class="text-slate-400 block font-medium">{{ __('Attendee') }}</span>
                         <span class="font-bold text-slate-900 dark:text-slate-100 text-sm truncate block mt-0.5">
-                            {{ $booking->user->name }}
+                            {{ $booking->user?->name ?? __('Deleted User') }}
                         </span>
                     </div>
 
@@ -93,9 +93,17 @@
                     </div>
 
                     <div>
-                        <span class="text-slate-400 block font-medium">{{ __('Total Paid') }}</span>
+                        <span class="text-slate-400 block font-medium">
+                            @if ($booking->isRefunded())
+                                {{ __('Total Refunded') }}
+                            @elseif ($booking->isPendingPayment() || $booking->isPaymentFailed() || $booking->isExpired())
+                                {{ __('Total Due') }}
+                            @else
+                                {{ __('Total Paid') }}
+                            @endif
+                        </span>
                         <span class="font-bold text-slate-900 dark:text-slate-100 text-sm block mt-0.5">
-                            {{ $booking->total_price <= 0 ? __('Free RSVP') : '৳' . number_format($booking->total_price) }}
+                            {{ $booking->total_price <= 0 ? __('Free RSVP') : '৳' . (fmod((float) $booking->total_price, 1) > 0 ? number_format((float) $booking->total_price, 2) : number_format((float) $booking->total_price, 0)) }}
                         </span>
                     </div>
                 </div>
@@ -119,9 +127,33 @@
                                 <span class="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
                                     ✅ {{ __('Checked In at :time', ['time' => $booking->checked_in_at?->format('h:i A')]) }}
                                 </span>
+                            @elseif ($booking->isRefunded())
+                                <span class="inline-flex items-center gap-1 font-bold text-slate-600 dark:text-slate-300">
+                                    💸 {{ __('Cancelled · Refund Completed') }}
+                                </span>
+                            @elseif ($booking->isRefundPending())
+                                <span class="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+                                    ⏳ {{ __('Cancelled · Refund Pending Provider Confirmation') }}
+                                </span>
+                            @elseif ($booking->isExpired())
+                                <span class="inline-flex items-center gap-1 font-bold text-red-600 dark:text-red-400">
+                                    ⌛ {{ __('Reservation Expired (Payment Not Completed)') }}
+                                </span>
                             @elseif ($booking->isCancelled())
                                 <span class="inline-flex items-center gap-1 font-bold text-red-600 dark:text-red-400">
                                     ❌ {{ __('Cancelled') }}
+                                </span>
+                            @elseif ($booking->payment_status === 'processing')
+                                <span class="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+                                    ⏳ {{ __('Payment Processing · Pass Not Active Yet') }}
+                                </span>
+                            @elseif ($booking->isPaymentFailed())
+                                <span class="inline-flex items-center gap-1 font-bold text-red-600 dark:text-red-400">
+                                    ⚠️ {{ __('Payment Failed · Pass Not Active') }}
+                                </span>
+                            @elseif ($booking->isPendingPayment())
+                                <span class="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+                                    ⏳ {{ __('Payment Pending · Pass Not Active Yet') }}
                                 </span>
                             @else
                                 <span class="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400">

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DarkSpot;
+use App\Support\PublicCatalogCache;
 use Illuminate\Http\Request;
 
 class DarkSpotController extends Controller
@@ -30,6 +31,7 @@ class DarkSpotController extends Controller
             DarkSpot::whereBetween('lat', [$spot->lat - 0.00045, $spot->lat + 0.00045])
                 ->whereBetween('lng', [$spot->lng - 0.00045, $spot->lng + 0.00045])
                 ->update(['status' => 'pending_moderator']);
+            PublicCatalogCache::forgetReports();
         }
 
         return response()->json(['ok' => true]);

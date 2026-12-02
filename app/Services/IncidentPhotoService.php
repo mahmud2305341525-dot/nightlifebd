@@ -283,6 +283,10 @@ class IncidentPhotoService
                 break;
             }
 
+            if ($pos + 1 >= $len) {
+                break;
+            }
+
             $marker = ord($data[$pos + 1]);
 
             // SOS (Start of Scan) or EOI (End of Image) -> copy remaining image stream
@@ -299,12 +303,25 @@ class IncidentPhotoService
                 continue;
             }
 
+            // Padding 0xFF bytes before marker
+            if ($marker === 0xFF) {
+                $pos++;
+
+                continue;
+            }
+
+            if ($pos + 3 >= $len) {
+                break;
+            }
+
             // Segment with length
             $segLen = (ord($data[$pos + 2]) << 8) + ord($data[$pos + 3]);
+            if ($segLen < 2 || ($pos + 2 + $segLen) > $len) {
+                break;
+            }
 
-            // Marker 0xE1 = APP1 (EXIF & GPS), 0xFE = COM (Comment)
-            if ($marker === 0xE1 || $marker === 0xFE) {
-                // Skip this metadata segment entirely!
+            // Strip APP1..APP15 (EXIF/GPS/XMP/ICC/IPTC) and COM (0xFE) comments; keep APP0 (JFIF) and image frame markers
+            if (($marker >= 0xE1 && $marker <= 0xEF) || $marker === 0xFE) {
                 $pos += 2 + $segLen;
             } else {
                 // Keep image structure segments (DQT, DHT, SOF0, APP0/JFIF)

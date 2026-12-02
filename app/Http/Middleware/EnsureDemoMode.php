@@ -15,7 +15,7 @@ class EnsureDemoMode
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (! config('nightlife.demo_enabled', false)) {
+        if (app()->isProduction() || ! config('nightlife.demo_enabled', false)) {
             abort(404);
         }
 

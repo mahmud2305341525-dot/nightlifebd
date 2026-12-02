@@ -33,5 +33,8 @@
         @empty
             <p class="text-slate-600 dark:text-slate-400">{{ $status === 'pending' ? __('No pending venues.') : __('No venues found.') }}</p>
         @endforelse
+        @if (method_exists($venues, 'links'))
+            <div class="mt-4">{{ $venues->links() }}</div>
+        @endif
     </div>
 </x-app-layout>

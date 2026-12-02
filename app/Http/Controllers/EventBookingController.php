@@ -3,11 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Contracts\PaymentGateway;
-use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\EventBooking;
 use App\Models\EventTicketTier;
-use App\Models\PaymentEvent;
+use App\Models\User;
+use App\Services\PaymentStateService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,88 +27,201 @@ class EventBookingController extends Controller
             'idempotency_key' => ['nullable', 'string', 'max:80'],
         ]);
 
-        $idempotencyKey = $validated['idempotency_key'] ?? Str::uuid()->toString();
-        $existing = EventBooking::where('idempotency_key', $idempotencyKey)
-            ->where('user_id', auth()->id())
-            ->first();
-        if ($existing) {
-            return redirect()->route('events.bookings.show', $existing->booking_reference)
+        if ($event->status !== 'published' || ($event->ends_at && $event->ends_at->isPast())) {
+            throw ValidationException::withMessages([
+                'ticket_tier_id' => __('Bookings are not available for this event.'),
+            ]);
+        }
+
+        $userId = (int) auth()->id();
+        $idempotencyKey = isset($validated['idempotency_key']) && trim($validated['idempotency_key']) !== ''
+            ? trim($validated['idempotency_key'])
+            : Str::uuid()->toString();
+
+        $fingerprint = hash('sha256', json_encode([
+            'event_id' => (int) $event->id,
+            'ticket_tier_id' => (int) $validated['ticket_tier_id'],
+            'quantity' => (int) $validated['quantity'],
+            'payment_method' => (string) $validated['payment_method'],
+        ]));
+
+        $currency = strtoupper((string) config('nightlife.currency', 'BDT'));
+
+        try {
+            $result = DB::transaction(function () use ($validated, $event, $userId, $idempotencyKey, $fingerprint, $currency) {
+                // Global lock hierarchy: users -> event_bookings -> event_ticket_tiers.
+                // Locking the user row serializes concurrent checkout requests by the same user.
+                User::whereKey($userId)->lockForUpdate()->firstOrFail();
+
+                $existing = EventBooking::where('user_id', $userId)
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing) {
+                    if ($existing->request_fingerprint && ! hash_equals($existing->request_fingerprint, $fingerprint)) {
+                        throw ValidationException::withMessages([
+                            'idempotency_key' => __('Idempotency key cannot be reused with different booking details.'),
+                        ]);
+                    }
+
+                    return ['existing' => true, 'booking' => $existing];
+                }
+
+                $now = now();
+                $existingUserTickets = (int) EventBooking::where('user_id', $userId)
+                    ->where('event_id', $event->id)
+                    ->where('ticket_tier_id', (int) $validated['ticket_tier_id'])
+                    ->whereIn('status', ['confirmed', 'checked_in', 'pending_payment'])
+                    ->whereNotIn('payment_status', ['cancelled', 'refund_pending', 'refunded', 'expired'])
+                    ->where(function ($query) use ($now) {
+                        $query->where('status', '!=', 'pending_payment')
+                            ->orWhereNull('payment_expires_at')
+                            ->orWhere('payment_expires_at', '>', $now);
+                    })
+                    ->lockForUpdate()
+                    ->sum('quantity');
+
+                /** @var EventTicketTier|null $tier */
+                $tier = EventTicketTier::where('id', $validated['ticket_tier_id'])
+                    ->where('event_id', $event->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $tier) {
+                    throw ValidationException::withMessages([
+                        'ticket_tier_id' => __('Invalid ticket tier selected for this event.'),
+                    ]);
+                }
+
+                $requestedQty = (int) $validated['quantity'];
+                $maxPerUser = (int) $tier->max_per_user;
+                $remainingAllowed = max(0, $maxPerUser - $existingUserTickets);
+
+                if (($existingUserTickets + $requestedQty) > $maxPerUser) {
+                    $message = $remainingAllowed > 0
+                        ? __('You can only book :remaining more ticket(s) for this tier (limit :max per user).', [
+                            'remaining' => $remainingAllowed,
+                            'max' => $maxPerUser,
+                        ])
+                        : __('You have reached the maximum cumulative limit of :max tickets per user for this tier.', [
+                            'max' => $maxPerUser,
+                        ]);
+
+                    throw ValidationException::withMessages([
+                        'quantity' => $message,
+                    ]);
+                }
+
+                if (($tier->booked_count + $requestedQty) > $tier->capacity) {
+                    $remaining = max(0, $tier->capacity - $tier->booked_count);
+                    throw ValidationException::withMessages([
+                        'quantity' => __('Only :count tickets remaining for this tier.', ['count' => $remaining]),
+                    ]);
+                }
+
+                $unitMinor = PaymentStateService::parseMinorUnits($tier->getRawOriginal('price') ?? $tier->price);
+                if ($unitMinor === null) {
+                    throw ValidationException::withMessages([
+                        'ticket_tier_id' => __('Invalid ticket tier pricing configuration.'),
+                    ]);
+                }
+
+                $totalMinor = $unitMinor * $requestedQty;
+                if ($totalMinor > 0 && $validated['payment_method'] === 'free') {
+                    throw ValidationException::withMessages([
+                        'payment_method' => __('Paid ticket tiers require a configured payment method.'),
+                    ]);
+                }
+                if ($totalMinor > 0 && config('nightlife.payments_driver', 'none') === 'none') {
+                    throw ValidationException::withMessages([
+                        'payment_method' => __('Paid ticketing is not enabled. This event cannot be booked until a verified payment provider is configured.'),
+                    ]);
+                }
+
+                $paymentStatus = $totalMinor <= 0 ? 'free' : 'pending';
+                $status = $totalMinor <= 0 ? 'confirmed' : 'pending_payment';
+
+                $tier->increment('booked_count', $requestedQty);
+
+                $booking = EventBooking::create([
+                    'user_id' => $userId,
+                    'event_id' => $event->id,
+                    'ticket_tier_id' => $tier->id,
+                    'quantity' => $requestedQty,
+                    'unit_price' => PaymentStateService::formatMinorUnits($unitMinor),
+                    'total_price' => PaymentStateService::formatMinorUnits($totalMinor),
+                    'payment_method' => $validated['payment_method'],
+                    'payment_status' => $paymentStatus,
+                    'status' => $status,
+                    'currency' => $currency,
+                    'idempotency_key' => $idempotencyKey,
+                    'request_fingerprint' => $fingerprint,
+                    'payment_expires_at' => $totalMinor > 0 ? now()->addMinutes(10) : null,
+                ]);
+
+                return ['existing' => false, 'booking' => $booking];
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            // Concurrent request inserted the same (user_id, idempotency_key); return cleanly without leaking DB exceptions.
+            $existing = EventBooking::where('user_id', $userId)
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing) {
+                if ($existing->request_fingerprint && ! hash_equals($existing->request_fingerprint, $fingerprint)) {
+                    return redirect()->back()->withInput()->withErrors([
+                        'idempotency_key' => __('Idempotency key cannot be reused with different booking details.'),
+                    ]);
+                }
+
+                return redirect()->route('events.bookings.show', $existing->booking_reference)
+                    ->with('status', __('Existing booking returned.'));
+            }
+
+            return redirect()->back()->withInput()->withErrors([
+                'ticket_tier_id' => __('Could not complete booking due to a concurrent submission. Please try again.'),
+            ]);
+        }
+
+        /** @var EventBooking $booking */
+        $booking = $result['booking'];
+
+        if ($result['existing']) {
+            return redirect()->route('events.bookings.show', $booking->booking_reference)
                 ->with('status', __('Existing booking returned.'));
         }
 
-        $booking = DB::transaction(function () use ($validated, $event, $idempotencyKey) {
-            /** @var EventTicketTier|null $tier */
-            $tier = EventTicketTier::where('id', $validated['ticket_tier_id'])
-                ->where('event_id', $event->id)
-                ->lockForUpdate()
-                ->first();
+        $totalMinor = PaymentStateService::parseMinorUnits($booking->getRawOriginal('total_price') ?? $booking->total_price) ?? 0;
 
-            if (! $tier) {
-                throw ValidationException::withMessages([
-                    'ticket_tier_id' => __('Invalid ticket tier selected for this event.'),
-                ]);
-            }
-
-            $requestedQty = (int) $validated['quantity'];
-
-            if ($requestedQty > $tier->max_per_user) {
-                throw ValidationException::withMessages([
-                    'quantity' => __('You cannot book more than :max tickets per order.', ['max' => $tier->max_per_user]),
-                ]);
-            }
-
-            if (($tier->booked_count + $requestedQty) > $tier->capacity) {
-                $remaining = max(0, $tier->capacity - $tier->booked_count);
-                throw ValidationException::withMessages([
-                    'quantity' => __('Only :count tickets remaining for this tier.', ['count' => $remaining]),
-                ]);
-            }
-
-            $unitPrice = (float) $tier->price;
-            $totalPrice = $unitPrice * $requestedQty;
-            if ($totalPrice > 0 && $validated['payment_method'] === 'free') {
-                throw ValidationException::withMessages([
-                    'payment_method' => __('Paid ticket tiers require a configured payment method.'),
-                ]);
-            }
-            if ($totalPrice > 0 && config('nightlife.payments_driver') === 'none') {
-                throw ValidationException::withMessages([
-                    'payment_method' => __('Paid ticketing is not enabled. This event cannot be booked until a verified payment provider is configured.'),
-                ]);
-            }
-            $paymentStatus = $totalPrice <= 0 ? 'free' : 'pending';
-            $status = $totalPrice <= 0 ? 'confirmed' : 'pending_payment';
-
-            $tier->increment('booked_count', $requestedQty);
-
-            return EventBooking::create([
-                'user_id' => auth()->id(),
-                'event_id' => $event->id,
-                'ticket_tier_id' => $tier->id,
-                'quantity' => $requestedQty,
-                'unit_price' => $unitPrice,
-                'total_price' => $totalPrice,
-                'payment_method' => $validated['payment_method'],
-                'payment_status' => $paymentStatus,
-                'status' => $status,
-                'currency' => 'BDT',
-                'idempotency_key' => $idempotencyKey,
-                'payment_expires_at' => $totalPrice > 0 ? now()->addMinutes(10) : null,
-            ]);
-        });
-
-        if ($booking->total_price > 0) {
+        if ($totalMinor > 0) {
             $gatewayResult = $gateway->createPending($booking);
             if (($gatewayResult['status'] ?? null) === 'ticketing_not_enabled') {
                 DB::transaction(function () use ($booking) {
-                    $booking->update(['status' => 'cancelled', 'payment_status' => 'cancelled']);
-                    $booking->ticketTier()->decrement('booked_count', $booking->quantity);
-                });
+                    $locked = EventBooking::whereKey($booking->id)->lockForUpdate()->first();
+                    if (! $locked || $locked->isCancelled()) {
+                        return;
+                    }
+                    $locked->update(['status' => 'cancelled', 'payment_status' => 'cancelled']);
+                    if ($locked->ticket_tier_id) {
+                        $tier = EventTicketTier::whereKey($locked->ticket_tier_id)->lockForUpdate()->first();
+                        if ($tier) {
+                            $decrement = min($tier->booked_count, $locked->quantity);
+                            if ($decrement > 0) {
+                                $tier->decrement('booked_count', $decrement);
+                            }
+                        }
+                    }
+                }, 3);
 
                 return redirect()->back()->withErrors([
                     'payment_method' => __('Paid ticketing is not enabled. This event cannot be booked until a verified payment provider is configured.'),
                 ]);
             }
+
+            return redirect()
+                ->route('events.bookings.show', $booking->booking_reference)
+                ->with('status', __('Reservation created. Payment is pending confirmation before your pass becomes active.'));
         }
 
         return redirect()
@@ -137,7 +251,7 @@ class EventBookingController extends Controller
 
     public function mockWebhook(Request $request, PaymentGateway $gateway)
     {
-        if (! config('nightlife.demo_enabled') || config('nightlife.payments_driver') !== 'mock') {
+        if (app()->isProduction() || ! config('nightlife.demo_enabled') || config('nightlife.payments_driver') !== 'mock') {
             return response()->json(['status' => 'rejected', 'message' => 'Mock payments unavailable'], 404);
         }
 
@@ -159,77 +273,21 @@ class EventBookingController extends Controller
         ]);
     }
 
-    public function cancel(Request $request, EventBooking $booking): RedirectResponse
+    public function cancel(Request $request, EventBooking $booking, PaymentStateService $states): RedirectResponse
     {
         abort_unless(auth()->id() === $booking->user_id, 403);
 
-        if ($booking->isCancelled()) {
-            return back()->with('error', __('Booking is already cancelled.'));
-        }
+        $outcome = $states->cancelBooking($booking, (int) ($request->user()?->id ?? auth()->id()));
 
-        if ($booking->isCheckedIn()) {
-            return back()->with('error', __('Cannot cancel a ticket that has already been checked in.'));
-        }
-
-        if ($booking->event->starts_at->isPast()) {
-            return back()->with('error', __('Cannot cancel ticket for an event that has already started.'));
-        }
-
-        DB::transaction(function () use ($booking, $request) {
-            $lockedBooking = EventBooking::where('id', $booking->id)->lockForUpdate()->firstOrFail();
-
-            if ($lockedBooking->isCancelled() || $lockedBooking->isCheckedIn()) {
-                return;
-            }
-
-            $isPaid = ($lockedBooking->total_price > 0 && $lockedBooking->payment_status === 'paid');
-            $newPaymentStatus = $isPaid ? 'refund_pending' : 'cancelled';
-
-            $lockedBooking->update([
-                'status' => 'cancelled',
-                'payment_status' => $newPaymentStatus,
-            ]);
-
-            if ($lockedBooking->ticket_tier_id) {
-                $tier = EventTicketTier::where('id', $lockedBooking->ticket_tier_id)->lockForUpdate()->first();
-                if ($tier) {
-                    $decrementAmount = min($tier->booked_count, $lockedBooking->quantity);
-                    if ($decrementAmount > 0) {
-                        $tier->decrement('booked_count', $decrementAmount);
-                    }
-                }
-            }
-
-            PaymentEvent::create([
-                'event_booking_id' => $lockedBooking->id,
-                'provider' => $lockedBooking->payment_method ?? 'system',
-                'event_type' => $isPaid ? 'payment.refund_requested' : 'payment.cancelled',
-                'provider_reference' => $lockedBooking->provider_reference ?? $lockedBooking->booking_reference,
-                'signature_status' => 'internal',
-                'amount' => $lockedBooking->total_price,
-                'currency' => $lockedBooking->currency ?? 'BDT',
-                'payload' => [
-                    'reason' => 'user_cancelled',
-                    'cancelled_by' => $request->user()?->id ?? auth()->id(),
-                    'previous_payment_status' => $lockedBooking->getOriginal('payment_status'),
-                    'previous_booking_status' => $lockedBooking->getOriginal('status'),
-                ],
-            ]);
-
-            AuditLog::record(
-                $request->user()?->id ?? auth()->id(),
-                'booking.cancelled',
-                [
-                    'booking_id' => $lockedBooking->id,
-                    'booking_reference' => $lockedBooking->booking_reference,
-                    'refund_initiated' => $isPaid,
-                    'payment_status' => $newPaymentStatus,
-                    'total_price' => $lockedBooking->total_price,
-                    'quantity' => $lockedBooking->quantity,
-                ]
-            );
-        }, 3);
-
-        return back()->with('status', __('Ticket reservation cancelled successfully.'));
+        return match ($outcome['outcome']) {
+            'already_cancelled' => back()->with('error', __('Booking is already cancelled.')),
+            'checked_in' => back()->with('error', __('Cannot cancel a ticket that has already been checked in.')),
+            'event_started' => back()->with('error', __('Cannot cancel ticket for an event that has already started.')),
+            'invalid_state' => back()->with('error', __('Booking cannot be cancelled in its current payment state.')),
+            'cancelled' => $outcome['refund_initiated']
+                ? back()->with('status', __('Ticket reservation cancelled. Refund is pending payment provider confirmation.'))
+                : back()->with('status', __('Ticket reservation cancelled successfully.')),
+            default => back()->with('error', __('Unable to cancel booking.')),
+        };
     }
 }
