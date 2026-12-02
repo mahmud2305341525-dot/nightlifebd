@@ -35,7 +35,8 @@ class ReportResponseController extends Controller
     public function store(Request $request, Report $report)
     {
         $venue = $report->venue;
-        abort_unless($venue, 404, 'Report is not attached to any venue.');
+        abort_unless($venue && $venue->status === 'approved', 404, 'Report is not attached to an approved venue.');
+        abort_unless($report->status === 'verified', 403, 'Responses can only be submitted on verified reports.');
 
         // Authorization: Must own the venue or be super_admin
         if (! $request->user()->hasRole('super_admin') && $venue->owner_id !== $request->user()->id) {

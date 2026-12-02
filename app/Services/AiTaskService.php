@@ -57,13 +57,20 @@ class AiTaskService
 
     public function usageSummary(): array
     {
-        $rows = AiTaskUsage::recent()->get();
+        $agg = AiTaskUsage::recent()
+            ->selectRaw("
+                COUNT(*) as total,
+                COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0) as success_count,
+                COALESCE(SUM(CASE WHEN status IN ('fallback', 'circuit_open', 'budget_exceeded', 'disabled') THEN 1 ELSE 0 END), 0) as fallback_count,
+                COALESCE(AVG(latency_ms), 0) as avg_latency
+            ")
+            ->first();
 
         return [
-            'total' => $rows->count(),
-            'success' => $rows->where('status', 'success')->count(),
-            'fallback' => $rows->whereIn('status', ['fallback', 'circuit_open', 'budget_exceeded', 'disabled'])->count(),
-            'average_latency_ms' => (int) round((float) $rows->avg('latency_ms')),
+            'total' => (int) ($agg->total ?? 0),
+            'success' => (int) ($agg->success_count ?? 0),
+            'fallback' => (int) ($agg->fallback_count ?? 0),
+            'average_latency_ms' => (int) round((float) ($agg->avg_latency ?? 0)),
         ];
     }
 

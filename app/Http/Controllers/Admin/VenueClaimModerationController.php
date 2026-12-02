@@ -23,37 +23,47 @@ class VenueClaimModerationController extends Controller
     public function approve(Request $request, VenueClaim $claim): RedirectResponse
     {
         DB::transaction(function () use ($request, $claim) {
-            $claim->update(['status' => 'approved', 'reviewed_at' => now()]);
-            $claim->venue->update([
-                'owner_id' => $claim->user_id,
+            $lockedClaim = VenueClaim::whereKey($claim->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedClaim->status === 'pending', 422, __('Only pending venue claims can be approved.'));
+
+            $lockedClaim->update(['status' => 'approved', 'reviewed_at' => now()]);
+            $user = $lockedClaim->user;
+            abort_if(! $user || $user->is_banned, 422, __('Cannot approve venue claim for a banned or deleted account.'));
+
+            $lockedClaim->venue->update([
+                'owner_id' => $lockedClaim->user_id,
                 'verification_level' => 'owner_verified',
             ]);
-            $claim->venue->claims()->where('status', 'pending')->update(['status' => 'withdrawn', 'reviewed_at' => now()]);
-            $user = $claim->user;
+            $lockedClaim->venue->claims()->where('status', 'pending')->update(['status' => 'withdrawn', 'reviewed_at' => now()]);
             if (! $user->hasRole('venue_partner')) {
                 $user->assignRole('venue_partner');
             }
             $profile = VenueOwnerProfile::firstOrCreate(
                 ['user_id' => $user->id],
-                ['business_name' => $claim->venue->name, 'phone' => $claim->phone ?: '', 'verification_status' => 'approved', 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()]
+                ['business_name' => $lockedClaim->venue->name, 'phone' => $lockedClaim->phone ?: '', 'verification_status' => 'approved', 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()]
             );
             $profile->update(['verification_status' => 'approved', 'reviewed_by' => $request->user()->id, 'reviewed_at' => now(), 'rejection_reason' => null]);
             AuditLog::record($request->user()->id, 'venue_claim.approved', [
-                'claim_id' => $claim->id,
-                'venue_id' => $claim->venue_id,
+                'claim_id' => $lockedClaim->id,
+                'venue_id' => $lockedClaim->venue_id,
             ]);
-        });
+        }, 3);
 
         return back()->with('status', __('Venue claim approved.'));
     }
 
     public function reject(Request $request, VenueClaim $claim): RedirectResponse
     {
-        $claim->update(['status' => 'rejected', 'reviewed_at' => now()]);
-        AuditLog::record($request->user()->id, 'venue_claim.rejected', [
-            'claim_id' => $claim->id,
-            'venue_id' => $claim->venue_id,
-        ]);
+        DB::transaction(function () use ($request, $claim) {
+            $lockedClaim = VenueClaim::whereKey($claim->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedClaim->status === 'pending', 422, __('Only pending venue claims can be rejected.'));
+
+            $lockedClaim->update(['status' => 'rejected', 'reviewed_at' => now()]);
+            AuditLog::record($request->user()->id, 'venue_claim.rejected', [
+                'claim_id' => $lockedClaim->id,
+                'venue_id' => $lockedClaim->venue_id,
+            ]);
+        }, 3);
 
         return back()->with('status', __('Venue claim rejected.'));
     }

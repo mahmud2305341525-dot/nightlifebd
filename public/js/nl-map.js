@@ -12,9 +12,41 @@ NL.map = function (id, center, zoom) {
     return m;
 };
 
-NL.dot = function (map, lat, lng, color, html) {
+NL.popupText = function (text) {
+    const span = document.createElement('span');
+    span.textContent = String(text == null ? '' : text);
+    return span;
+};
+
+NL.popupVenue = function (venue) {
+    const box = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = String(venue && venue.name != null ? venue.name : '');
+    box.appendChild(title);
+    box.appendChild(document.createElement('br'));
+
+    const meta = document.createElement('span');
+    meta.textContent = String(venue && venue.area ? venue.area : '') + ' · ' + String(venue && venue.badge ? venue.badge : 'unrated');
+    box.appendChild(meta);
+    box.appendChild(document.createElement('br'));
+
+    const link = document.createElement('a');
+    const venueId = Number.parseInt(venue && venue.id, 10);
+    link.href = Number.isFinite(venueId) ? '/venues/' + venueId : '/venues';
+    link.textContent = 'Details';
+    box.appendChild(link);
+
+    return box;
+};
+
+NL.dot = function (map, lat, lng, color, content) {
     const c = L.circleMarker([lat, lng], { radius: 9, color: color, fillColor: color, fillOpacity: 0.85, weight: 2 }).addTo(map);
-    if (html) c.bindPopup(html);
+    if (content instanceof Node) {
+        c.bindPopup(content);
+    } else if (content != null && content !== '') {
+        // Wrap arbitrary string content in a text node so Leaflet never interprets HTML payloads.
+        c.bindPopup(NL.popupText(content));
+    }
     return c;
 };
 

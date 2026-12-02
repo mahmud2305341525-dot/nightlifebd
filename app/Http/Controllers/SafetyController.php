@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
-use App\Models\SafeHaven;
+use App\Models\SosRequest;
 use App\Services\AlertService;
 use App\Support\Geo;
+use App\Support\PublicCatalogCache;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class SafetyController extends Controller
 {
@@ -26,8 +29,9 @@ class SafetyController extends Controller
         ]);
         $speed = (float) config('nightlife.avg_speed_kmh', 20);
 
-        $items = SafeHaven::query()->when($d['type'] ?? null, fn ($q, $t) => $q->where('type', $t))->get()
-            ->map(function (SafeHaven $h) use ($d, $speed) {
+        $items = PublicCatalogCache::safeHavens()
+            ->when($d['type'] ?? null, fn ($col, $t) => $col->where('type', $t))
+            ->map(function ($h) use ($d, $speed) {
                 $m = Geo::distance((float) $d['lat'], (float) $d['lng'], $h->lat, $h->lng);
 
                 return [
@@ -38,12 +42,13 @@ class SafetyController extends Controller
             })
             ->sortBy('distance_m')->take(10)->values();
 
-        return response()->json($items);
+        return response()->json($items, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function sosPage(Request $request)
     {
-        $contacts = $request->user()?->emergencyContacts()->get() ?? collect();
+        $user = $request->user();
+        $contacts = $user ? ($user->loadMissing('emergencyContacts')->emergencyContacts) : collect();
 
         return view('sos.index', compact('contacts'));
     }
@@ -56,10 +61,17 @@ class SafetyController extends Controller
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
             'limit' => ['nullable', 'integer', 'between:1,100'],
         ]);
-        $havens = SafeHaven::query()->get(['type', 'name', 'lat', 'lng', 'phone']);
+        $havens = PublicCatalogCache::safeHavens()
+            ->map(fn ($h) => [
+                'type' => $h->type,
+                'name' => $h->name,
+                'lat' => $h->lat,
+                'lng' => $h->lng,
+                'phone' => $h->phone,
+            ]);
         if (isset($data['lat'], $data['lng'])) {
-            $havens = $havens->map(function ($h) use ($data) {
-                $h->setAttribute('_distance_m', (int) round(Geo::distance((float) $data['lat'], (float) $data['lng'], $h->lat, $h->lng)));
+            $havens = $havens->map(function (array $h) use ($data) {
+                $h['_distance_m'] = (int) round(Geo::distance((float) $data['lat'], (float) $data['lng'], $h['lat'], $h['lng']));
 
                 return $h;
             })->sortBy('_distance_m');
@@ -70,7 +82,7 @@ class SafetyController extends Controller
             'user' => $u->name,
             'contacts' => $u->emergencyContacts->map->only(['name', 'phone', 'relation'])->values(),
             'havens' => $havens,
-        ]);
+        ], 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function sos(Request $request, AlertService $alerts)
@@ -81,22 +93,34 @@ class SafetyController extends Controller
             'request_id' => ['nullable', 'string', 'max:64'],
         ]);
         $user = $request->user()->load('emergencyContacts');
+        $sosRecord = null;
 
-        // Idempotency: suppress accidental duplicate requests within a 60-second window
+        // Atomic idempotency: combine Cache::add() with persistent DB uniqueness for multi-worker & race safety.
         if (! empty($d['request_id'])) {
-            $cacheKey = 'sos_req_'.$user->id.'_'.$d['request_id'];
-            if (Cache::has($cacheKey)) {
-                return response()->json([
-                    'ok' => true,
-                    'is_duplicate' => true,
-                    'summary' => __('Duplicate alert suppressed (already requested in the last 60 seconds).'),
-                    'emergency_disclaimer' => __('Emergency services (999) are not automatically contacted. Call 999 directly for police/ambulance.'),
-                    'contacts' => $user->emergencyContacts->count(),
-                    'email' => 0,
-                    'telegram' => 0,
-                ]);
+            $requestId = (string) $d['request_id'];
+            $cacheKey = 'sos_req_'.$user->id.'_'.$requestId;
+
+            if (! Cache::add($cacheKey, 'processing', now()->addSeconds(60))) {
+                return $this->duplicateSosResponse($user->emergencyContacts->count());
             }
-            Cache::put($cacheKey, true, now()->addSeconds(60));
+
+            try {
+                $sosRecord = DB::transaction(function () use ($user, $requestId) {
+                    SosRequest::where('user_id', $user->id)
+                        ->where('request_id', $requestId)
+                        ->where('expires_at', '<=', now())
+                        ->delete();
+
+                    return SosRequest::create([
+                        'user_id' => $user->id,
+                        'request_id' => $requestId,
+                        'status' => 'processing',
+                        'expires_at' => now()->addSeconds(60),
+                    ]);
+                }, 3);
+            } catch (UniqueConstraintViolationException) {
+                return $this->duplicateSosResponse($user->emergencyContacts->count());
+            }
         }
 
         $where = isset($d['lat'], $d['lng']) ? "https://maps.google.com/?q={$d['lat']},{$d['lng']}" : 'location unavailable';
@@ -104,25 +128,73 @@ class SafetyController extends Controller
 
         $result = $alerts->notifyContacts($user, 'NightLifeBD SOS', $msg);
 
-        AuditLog::record($user->id, 'sos.triggered', [
-            'lat' => $d['lat'] ?? null,
-            'lng' => $d['lng'] ?? null,
-            'contacts' => $result['contacts_count'],
-            'email' => $result['email'],
-            'telegram' => $result['telegram'],
-            'is_simulation' => $result['is_simulation'],
-        ]);
+        $delivery = $result['delivery'];
+        $totalAttempted = ($delivery['telegram']['attempted'] ?? 0)
+            + ($delivery['email']['attempted'] ?? 0)
+            + ($delivery['sms']['attempted'] ?? 0);
+        $totalConfirmed = ($delivery['telegram']['confirmed'] ?? 0)
+            + ($delivery['email']['confirmed'] ?? 0)
+            + ($delivery['sms']['confirmed'] ?? 0);
+        $totalFailed = ($delivery['telegram']['failed'] ?? 0)
+            + ($delivery['email']['failed'] ?? 0)
+            + ($delivery['sms']['failed'] ?? 0);
 
-        return response()->json([
-            'ok' => true,
+        $allConfiguredFailed = ($totalAttempted > 0 && $totalConfirmed === 0 && $totalFailed > 0);
+        $deliveryStatus = match (true) {
+            $totalAttempted === 0 => 'no_channels',
+            $allConfiguredFailed => 'failed',
+            $result['is_simulation'] => 'simulated_local',
+            $totalFailed > 0 => 'partial',
+            default => 'confirmed',
+        };
+
+        $payload = [
+            'ok' => ! $allConfiguredFailed,
+            'delivery_status' => $deliveryStatus,
+            'delivery_confirmed' => ($totalConfirmed > 0 && ! $result['is_simulation']),
             'is_duplicate' => false,
-            'delivery' => $result['delivery'],
+            'delivery' => $delivery,
             'summary' => $result['summary'],
             'is_simulation' => $result['is_simulation'],
             'emergency_disclaimer' => __('Emergency services (999) are not automatically contacted. Call 999 directly for police/ambulance.'),
             'contacts' => $result['contacts'],
             'email' => $result['email'],
             'telegram' => $result['telegram'],
+        ];
+
+        if ($sosRecord) {
+            $sosRecord->update([
+                'status' => $allConfiguredFailed ? 'failed' : 'dispatched',
+                'summary' => mb_substr((string) $result['summary'], 0, 255),
+                'response_payload' => $payload,
+            ]);
+        }
+
+        AuditLog::record($user->id, 'sos.triggered', [
+            'lat' => null,
+            'lng' => null,
+            'has_coordinates' => isset($d['lat'], $d['lng']),
+            'request_id' => $d['request_id'] ?? null,
+            'delivery_status' => $deliveryStatus,
+            'contacts' => $result['contacts_count'],
+            'email' => $result['email'],
+            'telegram' => $result['telegram'],
+            'is_simulation' => $result['is_simulation'],
+        ]);
+
+        return response()->json($payload);
+    }
+
+    private function duplicateSosResponse(int $contactCount)
+    {
+        return response()->json([
+            'ok' => true,
+            'is_duplicate' => true,
+            'summary' => __('Duplicate alert suppressed (already requested in the last 60 seconds).'),
+            'emergency_disclaimer' => __('Emergency services (999) are not automatically contacted. Call 999 directly for police/ambulance.'),
+            'contacts' => $contactCount,
+            'email' => 0,
+            'telegram' => 0,
         ]);
     }
 }

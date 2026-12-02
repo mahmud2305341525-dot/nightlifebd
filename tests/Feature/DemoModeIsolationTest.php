@@ -66,13 +66,21 @@ class DemoModeIsolationTest extends TestCase
         config(['nightlife.demo_enabled' => true]);
 
         $operator = $this->userWithRole('safety_admin', ['email' => 'operator@test.com']);
+        $partner = $this->userWithRole('venue_partner', ['email' => 'partner@test.com']);
         $admin = $this->userWithRole('super_admin', ['email' => 'admin@test.com']);
 
-        $res = $this->actingAs($operator)->post('/demo/switch/admin');
+        // Safety moderators cannot escalate to super_admin in demo mode.
+        $this->actingAs($operator)->post('/demo/switch/admin')->assertForbidden();
+        $this->assertAuthenticatedAs($operator);
+
+        // Permitted demo role switch is logged cleanly.
+        $res = $this->actingAs($operator)->post('/demo/switch/partner');
         $res->assertRedirect();
+        $this->assertAuthenticatedAs($partner);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'demo.role_switched',
+            'user_id' => $partner->id,
         ]);
     }
 }

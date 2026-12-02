@@ -12,6 +12,11 @@ class EmergencyContact extends Model
         'verification_status', 'telegram_verification_token', 'verified_at', 'last_reachable_at',
     ];
 
+    protected $hidden = [
+        'telegram_verification_token',
+        'telegram_chat_id',
+    ];
+
     protected function casts(): array
     {
         return [

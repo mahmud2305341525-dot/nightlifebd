@@ -148,7 +148,7 @@
                     body: JSON.stringify(payload)
                 });
                 var j = await r.json();
-                if (r.ok) {
+                if (j) {
                     if (j.is_simulation) {
                         statusEl.textContent += ' [Simulation/Dev Mode: Electronic alerts logged locally on server. For real emergencies, use WhatsApp, SMS, or 999.]';
                     } else if (j.summary) {

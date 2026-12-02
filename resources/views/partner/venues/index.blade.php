@@ -72,5 +72,8 @@
         @empty
             <p class="text-slate-600 dark:text-slate-400">{{ __('You have no venues yet.') }}</p>
         @endforelse
+        @if (method_exists($venues, 'links'))
+            <div class="mt-4">{{ $venues->links() }}</div>
+        @endif
     </div>
 </x-app-layout>

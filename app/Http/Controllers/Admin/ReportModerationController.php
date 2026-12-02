@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Report;
+use App\Models\ReportPhoto;
 use App\Services\ReportAnalyzer;
 use App\Services\SafetyScoreService;
 use Illuminate\Http\Request;
@@ -76,6 +77,15 @@ class ReportModerationController extends Controller
         }
 
         $report->update($updates);
+
+        if ($status === 'rejected') {
+            $report->photos()->update([
+                'is_public' => false,
+                'published_at' => null,
+                'published_by' => null,
+            ]);
+        }
+
         $report->user?->recalcTrust();
 
         AuditLog::record($request->user()->id, "report.{$status}", [
@@ -89,5 +99,46 @@ class ReportModerationController extends Controller
         $score->recalcAffectedBy($report->load('venue'));
 
         return back()->with('status', $status === 'verified' ? __('Report verified. Safety scores updated.') : __('Report rejected.'));
+    }
+
+    public function publishPhoto(Request $request, ReportPhoto $photo)
+    {
+        $report = $photo->report;
+        if (! $report || $report->status !== 'verified') {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => __('Only photos on verified reports can be published.')], 422);
+            }
+
+            return back()->withErrors(['photo' => __('Only photos on verified reports can be published.')]);
+        }
+
+        $photo->update([
+            'is_public' => true,
+            'published_at' => now(),
+            'published_by' => $request->user()->id,
+        ]);
+
+        AuditLog::record($request->user()->id, 'report_photo.published', [
+            'report_id' => $photo->report_id,
+            'report_photo_id' => $photo->id,
+        ]);
+
+        return back()->with('status', __('Photo approved for public display.'));
+    }
+
+    public function unpublishPhoto(Request $request, ReportPhoto $photo)
+    {
+        $photo->update([
+            'is_public' => false,
+            'published_at' => null,
+            'published_by' => null,
+        ]);
+
+        AuditLog::record($request->user()->id, 'report_photo.unpublished', [
+            'report_id' => $photo->report_id,
+            'report_photo_id' => $photo->id,
+        ]);
+
+        return back()->with('status', __('Photo made private.'));
     }
 }

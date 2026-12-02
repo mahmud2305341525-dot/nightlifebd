@@ -9,6 +9,7 @@ use App\Models\EventTicketTier;
 use App\Models\User;
 use App\Models\Venue;
 use App\Models\VenueScore;
+use App\Services\MockPaymentGateway;
 use App\Support\TimeBucket;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -142,10 +143,16 @@ class EventBookingAndSafetyTest extends TestCase
 
         $res->assertRedirect(route('events.bookings.show', $booking->booking_reference));
 
-        $signature = hash_hmac('sha256', (string) $booking->provider_reference, (string) config('app.key'));
-        $this->postJson(route('payments.mock.webhook'), [
+        $payload = [
             'provider_reference' => $booking->provider_reference,
-        ], ['X-NightLifeBD-Mock-Signature' => $signature])->assertOk();
+            'amount' => '1000.00',
+            'currency' => 'BDT',
+            'event_type' => 'payment.confirmed',
+            'event_id' => 'evt-booking-pass-1',
+            'timestamp' => (string) now()->timestamp,
+        ];
+        $signature = MockPaymentGateway::signPayload($payload);
+        $this->postJson(route('payments.mock.webhook'), $payload, ['X-NightLifeBD-Mock-Signature' => $signature])->assertOk();
         $booking->refresh();
         $this->assertEquals('confirmed', $booking->status);
         $this->assertEquals('paid', $booking->payment_status);

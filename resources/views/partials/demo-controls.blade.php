@@ -1,4 +1,4 @@
-@if (config('nightlife.demo_enabled', false))
+@if (! app()->isProduction() && config('nightlife.demo_enabled', false) && auth()->user()?->isStaff())
 <div class="fixed bottom-4 left-4 z-[9999] font-sans">
     <a href="{{ route('demo.index') }}"
         class="bg-slate-900/95 hover:bg-slate-900 text-amber-400 font-bold border border-amber-500/50 shadow-2xl rounded-full px-4 py-2 text-xs flex items-center gap-2 transition-all transform hover:scale-105 active:scale-95 backdrop-blur-md cursor-pointer select-none">

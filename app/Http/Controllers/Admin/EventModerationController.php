@@ -200,12 +200,12 @@ class EventModerationController extends Controller
         return response()->json([
             'success' => true,
             'message' => __('Access Granted! Welcome :name to :event', [
-                'name' => $booking->user->name,
+                'name' => $booking->user?->name ?? __('Guest'),
                 'event' => $booking->event->title,
             ]),
             'booking' => [
                 'reference' => $booking->booking_reference,
-                'attendee_name' => $booking->user->name,
+                'attendee_name' => $booking->user?->name ?? __('Guest'),
                 'event_title' => $booking->event->title,
                 'tier_name' => $booking->ticketTier->name,
                 'quantity' => $booking->quantity,

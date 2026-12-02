@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\EmergencyContact;
+use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -52,17 +54,31 @@ class EmergencyContactController extends Controller
             'telegram_chat_id.regex' => __('Telegram chat ID must be a number.'),
         ]);
 
-        return DB::transaction(function () use ($request, $data) {
-            if ($request->user()->emergencyContacts()->lockForUpdate()->count() >= 5) {
-                return back()->withInput()->withErrors(['phone' => __('Maximum five emergency contacts allowed.')]);
-            }
+        try {
+            $saved = DB::transaction(function () use ($userId, $data) {
+                $user = User::whereKey($userId)->lockForUpdate()->firstOrFail();
 
-            $request->user()->emergencyContacts()->create(array_merge($data, [
-                'verification_status' => 'unverified',
-            ]));
+                if ($user->emergencyContacts()->count() >= 5) {
+                    return false;
+                }
 
-            return back()->with('status', __('Contact saved.'));
-        });
+                $user->emergencyContacts()->create(array_merge($data, [
+                    'verification_status' => 'unverified',
+                ]));
+
+                return true;
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            return back()->withInput()->withErrors([
+                'phone' => __('You have already registered this phone number as an emergency contact.'),
+            ]);
+        }
+
+        if (! $saved) {
+            return back()->withInput()->withErrors(['phone' => __('Maximum five emergency contacts allowed.')]);
+        }
+
+        return back()->with('status', __('Contact saved.'));
     }
 
     public function telegramLink(Request $request, EmergencyContact $contact)

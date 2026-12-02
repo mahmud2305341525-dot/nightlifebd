@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Report;
 use App\Models\Venue;
 use App\Models\VenueFavorite;
+use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
 use Illuminate\Http\Request;
 
@@ -16,24 +17,26 @@ class VenueController extends Controller
         $bucket = TimeBucket::normalize($request->input('when'));
 
         $query = Venue::approved()
-            ->with('scores')
+            ->with(['scores' => fn ($q) => $q->where('bucket', $bucket)])
             ->withAvg('reviews', 'rating')
             ->withCount('reviews')
             ->when(! $adult, fn ($q) => $q->where('is_restricted', false))
             ->filter($request->only(['q', 'category', 'area', 'price']))
             ->orderBy('name');
 
-        // Badge filter is computed (not a raw column), so we must load and filter in PHP.
-        // For all other cases, paginate at the DB level.
         if ($badge = $request->input('badge')) {
-            $venues = $query->get()->filter(fn ($v) => $v->badgeFor($bucket) === $badge)->values();
-        } else {
-            $venues = $query->paginate(12)->withQueryString();
+            if ($badge === 'unrated') {
+                $query->whereDoesntHave('scores', fn ($q) => $q->where('bucket', $bucket));
+            } elseif (in_array($badge, ['safe', 'moderate', 'caution'], true)) {
+                $query->whereHas('scores', fn ($q) => $q->where('bucket', $bucket)->where('badge', $badge));
+            }
         }
+
+        $venues = $query->paginate(12)->withQueryString();
 
         return view('venues.index', [
             'venues' => $venues,
-            'areas' => Venue::approved()->distinct()->orderBy('area')->pluck('area'),
+            'areas' => PublicCatalogCache::venueAreas(),
             'categories' => Venue::CATEGORIES,
             'adult' => $adult,
             'bucket' => $bucket,
@@ -46,16 +49,27 @@ class VenueController extends Controller
         abort_if($venue->is_restricted && ! $request->user()?->is_adult_confirmed, 403,
             'You must confirm you are 18 or older to view this category.');
 
-        $venue->load('scores')->loadAvg('reviews', 'rating')->loadCount('reviews');
+        $venue = Venue::whereKey($venue->id)
+            ->with('scores')
+            ->withAvg('reviews', 'rating')
+            ->withCount('reviews')
+            ->firstOrFail();
         $reports = Report::verified()->where('venue_id', $venue->id)->whereNull('duplicate_of')
-            ->withCount('duplicates')->with(['user:id,name', 'photos', 'approvedResponses.user'])->latest('incident_time')->limit(8)->get();
+            ->withCount('duplicates')->with([
+                'user:id,name',
+                'photos' => fn ($q) => $q->where('is_public', true),
+                'approvedResponses.user',
+            ])->latest('incident_time')->limit(8)->get();
 
         // Reviews data
         $reviews = Report::verified()
             ->where('venue_id', $venue->id)
             ->where('kind', 'review')
             ->whereNotNull('rating')
-            ->with(['user:id,name', 'photos'])
+            ->with([
+                'user:id,name',
+                'photos' => fn ($q) => $q->where('is_public', true),
+            ])
             ->latest('created_at')
             ->limit(10)
             ->get();
