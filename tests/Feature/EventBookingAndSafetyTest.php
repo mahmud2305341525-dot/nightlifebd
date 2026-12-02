@@ -9,6 +9,7 @@ use App\Models\EventTicketTier;
 use App\Models\User;
 use App\Models\Venue;
 use App\Models\VenueScore;
+use App\Services\MockPaymentGateway;
 use App\Support\TimeBucket;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -150,7 +151,7 @@ class EventBookingAndSafetyTest extends TestCase
             'event_id' => 'evt-booking-pass-1',
             'timestamp' => (string) now()->timestamp,
         ];
-        $signature = \App\Services\MockPaymentGateway::signPayload($payload);
+        $signature = MockPaymentGateway::signPayload($payload);
         $this->postJson(route('payments.mock.webhook'), $payload, ['X-NightLifeBD-Mock-Signature' => $signature])->assertOk();
         $booking->refresh();
         $this->assertEquals('confirmed', $booking->status);

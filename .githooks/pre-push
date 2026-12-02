@@ -1,0 +1,24 @@
+#!/usr/bin/env sh
+set -eu
+
+echo "[pre-push] Running NightLifeBD CI parity checks..."
+
+composer validate --strict
+composer lint
+php artisan view:cache
+php artisan view:clear
+
+APP_ENV=testing \
+DB_CONNECTION=sqlite \
+DB_DATABASE=":memory:" \
+BCRYPT_ROUNDS=4 \
+CACHE_STORE=array \
+SESSION_DRIVER=array \
+QUEUE_CONNECTION=sync \
+MAIL_MAILER=array \
+NIGHTLIFE_DEMO_ENABLED=false \
+php artisan test
+
+php artisan ai:evaluate
+
+echo "[pre-push] All CI checks passed."
