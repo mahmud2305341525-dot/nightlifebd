@@ -11,6 +11,7 @@ use App\Models\ReportPhoto;
 use App\Models\User;
 use App\Models\Venue;
 use App\Services\IncidentPhotoService;
+use App\Services\MockPaymentGateway;
 use App\Services\ReportAnalyzer;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,7 +54,7 @@ class Stage4ProductionSecurityTest extends TestCase
             'venue_id' => $venue->id,
             'organizer_id' => $organizer->id,
             'title' => 'Security Symphony 2026',
-            'slug' => 'security-symphony-' . Str::random(6),
+            'slug' => 'security-symphony-'.Str::random(6),
             'description' => 'Security testing concert event.',
             'category' => 'concert',
             'area' => 'Gulshan',
@@ -214,7 +215,7 @@ class Stage4ProductionSecurityTest extends TestCase
             'event_id' => 'evt-replay-1',
             'timestamp' => (string) now()->timestamp,
         ];
-        $signature = \App\Services\MockPaymentGateway::signPayload($payload);
+        $signature = MockPaymentGateway::signPayload($payload);
 
         // First webhook confirms the booking
         $res1 = $this->withHeader('X-NightLifeBD-Mock-Signature', $signature)
@@ -261,7 +262,7 @@ class Stage4ProductionSecurityTest extends TestCase
             'event_id' => 'evt-cancelled-late-1',
             'timestamp' => (string) now()->timestamp,
         ];
-        $signature = \App\Services\MockPaymentGateway::signPayload($payload);
+        $signature = MockPaymentGateway::signPayload($payload);
 
         // Delayed webhook arrives after cancellation
         $res = $this->withHeader('X-NightLifeBD-Mock-Signature', $signature)
@@ -309,7 +310,7 @@ class Stage4ProductionSecurityTest extends TestCase
             'event_id' => 'evt-tamper-amount-1',
             'timestamp' => (string) now()->timestamp,
         ];
-        $signature = \App\Services\MockPaymentGateway::signPayload($payload);
+        $signature = MockPaymentGateway::signPayload($payload);
 
         // Attacker attempts to pay 100 BDT instead of 1000 BDT
         $res = $this->withHeader('X-NightLifeBD-Mock-Signature', $signature)
