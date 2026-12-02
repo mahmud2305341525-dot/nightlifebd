@@ -30,6 +30,7 @@ use App\Http\Middleware\EnsureDemoMode;
 use Illuminate\Support\Facades\Route;
 
 /* ---------- public ---------- */
+Route::get('/health/live', [HealthController::class, 'live'])->name('health.live');
 Route::get('/health', HealthController::class)->name('health');
 Route::view('/', 'welcome')->name('home');
 Route::get('/lang/{locale}', LocaleController::class)->name('lang');
@@ -38,7 +39,7 @@ Route::view('/how-it-works', 'how-it-works')->name('how-it-works');
 Route::get('/legal/takedown', [TakedownRequestController::class, 'create'])->name('legal.takedown');
 Route::post('/legal/takedown', [TakedownRequestController::class, 'store'])->middleware('turnstile')->name('legal.takedown.store');
 Route::post('/webhooks/telegram', [EmergencyContactController::class, 'telegramWebhook'])->name('webhooks.telegram');
-Route::post('/webhooks/payments/mock', [EventBookingController::class, 'mockWebhook'])->name('payments.mock.webhook');
+Route::post('/webhooks/payments/mock', [EventBookingController::class, 'mockWebhook'])->middleware('throttle:payment-webhook')->name('payments.mock.webhook');
 
 Route::get('/venues', [VenueController::class, 'index'])->name('venues.index');
 Route::get('/venues/{venue}', [VenueController::class, 'show'])->whereNumber('venue')->name('venues.show');
@@ -68,7 +69,7 @@ Route::get('/reports/photos/{photo}/{variant?}', [ReportPhotoController::class, 
 
 // live trip link that a contact opens (secret 40-character token, expires automatically)
 Route::get('/track/{trip:token}', [TripController::class, 'track'])->middleware('throttle:60,1')->name('track.show');
-Route::post('/track/{trip:token}/pin', [TripController::class, 'verifyPin'])->middleware('throttle:10,1')->name('track.pin');
+Route::post('/track/{trip:token}/pin', [TripController::class, 'verifyPin'])->middleware('throttle:trip-pin')->name('track.pin');
 Route::get('/track/{trip:token}/data', [TripController::class, 'trackData'])->middleware('throttle:60,1')->name('track.data');
 
 /* ---------- signed-in users ---------- */
@@ -78,7 +79,8 @@ Route::middleware(['auth', 'not_banned'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-    Route::get('/profile/export', [DataPrivacyController::class, 'export'])->name('profile.export');
+    Route::get('/profile/export', [DataPrivacyController::class, 'export'])->middleware('throttle:10,1')->name('profile.export');
+    Route::post('/profile/export', [DataPrivacyController::class, 'export'])->middleware('throttle:10,1')->name('profile.export.confirmed');
 
     Route::post('/age-confirm', [VenueController::class, 'confirmAge'])->name('age.confirm');
     Route::post('/venues/{venue}/favorite', [VenueController::class, 'toggleFavorite'])->whereNumber('venue')->name('venues.favorite');
@@ -105,7 +107,7 @@ Route::middleware(['auth', 'not_banned'])->group(function () {
     Route::get('/trips', [TripController::class, 'index'])->name('trips.index');
     Route::post('/trips', [TripController::class, 'store'])->middleware('throttle:10,1')->name('trips.store');
     Route::get('/trips/{trip:token}', [TripController::class, 'show'])->name('trips.show');
-    Route::post('/trips/{trip:token}/ping', [TripController::class, 'ping'])->name('trips.ping');
+    Route::post('/trips/{trip:token}/ping', [TripController::class, 'ping'])->middleware('throttle:trip-ping')->name('trips.ping');
     Route::post('/trips/{trip:token}/end', [TripController::class, 'end'])->name('trips.end');
 
     Route::get('/timer', [TimerController::class, 'index'])->name('timer.index');
@@ -125,7 +127,7 @@ Route::middleware(['auth', 'not_banned'])->group(function () {
 });
 
 /* ---------- venue partners ---------- */
-Route::middleware(['auth', 'not_banned', 'role:venue_partner|super_admin'])->prefix('partner')->name('partner.')->group(function () {
+Route::middleware(['auth', 'not_banned', 'verified', 'partner_approved', 'role:venue_partner|super_admin'])->prefix('partner')->name('partner.')->group(function () {
     Route::get('/dashboard', [Partner\DashboardController::class, 'index'])->name('dashboard');
     Route::get('/venues', [Partner\VenueController::class, 'index'])->name('venues.index');
     Route::get('/venues/create', [Partner\VenueController::class, 'create'])->name('venues.create');
@@ -138,7 +140,7 @@ Route::middleware(['auth', 'not_banned', 'role:venue_partner|super_admin'])->pre
     Route::post('/reports/{report}/responses', [Partner\ReportResponseController::class, 'store'])->whereNumber('report')->name('responses.store');
 });
 
-Route::middleware(['auth', 'not_banned', 'role:venue_partner|event_organizer|super_admin'])->prefix('partner/events')->name('partner.events.')->group(function () {
+Route::middleware(['auth', 'not_banned', 'verified', 'partner_approved', 'role:venue_partner|event_organizer|super_admin'])->prefix('partner/events')->name('partner.events.')->group(function () {
     Route::get('/submit', [Partner\EventSubmissionController::class, 'create'])->name('create');
     Route::post('/submit', [Partner\EventSubmissionController::class, 'store'])->name('store');
 });
@@ -146,6 +148,7 @@ Route::middleware(['auth', 'not_banned', 'role:venue_partner|event_organizer|sup
 /* ---------- moderators ---------- */
 Route::middleware(['auth', 'not_banned', 'role:safety_admin|super_admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', Admin\DashboardController::class)->name('dashboard');
+    Route::get('/system-health', [HealthController::class, 'details'])->name('health.details');
     Route::get('/venues', [Admin\VenueModerationController::class, 'index'])->name('venues');
     Route::post('/venues/{venue}/approve', [Admin\VenueModerationController::class, 'approve'])->name('venues.approve');
     Route::post('/venues/{venue}/reject', [Admin\VenueModerationController::class, 'reject'])->name('venues.reject');
@@ -174,6 +177,8 @@ Route::middleware(['auth', 'not_banned', 'role:safety_admin|super_admin'])->pref
     Route::post('/reports/{report}/verify', [Admin\ReportModerationController::class, 'verify'])->name('reports.verify');
     Route::post('/reports/{report}/reject', [Admin\ReportModerationController::class, 'reject'])->name('reports.reject');
     Route::post('/reports/{report}/analyze', [Admin\ReportModerationController::class, 'analyze'])->name('reports.analyze');
+    Route::post('/reports/photos/{photo}/publish', [Admin\ReportModerationController::class, 'publishPhoto'])->whereNumber('photo')->name('reports.photos.publish');
+    Route::post('/reports/photos/{photo}/unpublish', [Admin\ReportModerationController::class, 'unpublishPhoto'])->whereNumber('photo')->name('reports.photos.unpublish');
 
     Route::post('/responses/{response}/approve', [Admin\ReportResponseModerationController::class, 'approve'])->name('responses.approve');
     Route::post('/responses/{response}/reject', [Admin\ReportResponseModerationController::class, 'reject'])->name('responses.reject');
@@ -203,7 +208,7 @@ Route::middleware(['auth', 'not_banned', 'role:super_admin'])->prefix('admin')->
 });
 
 /* ---------- demo simulator (explicit configuration only) ---------- */
-Route::middleware([EnsureDemoMode::class, 'throttle:30,1'])->prefix('demo')->name('demo.')->group(function () {
+Route::middleware([EnsureDemoMode::class, 'auth', 'not_banned', 'throttle:30,1'])->prefix('demo')->name('demo.')->group(function () {
     Route::get('/', [DemoSimulatorController::class, 'index'])->name('index');
     Route::post('/switch/{role}', [DemoSimulatorController::class, 'switchUser'])->name('switch');
     Route::post('/incident', [DemoSimulatorController::class, 'simulateIncident'])->name('incident');

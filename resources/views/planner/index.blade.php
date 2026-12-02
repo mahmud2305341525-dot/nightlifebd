@@ -88,10 +88,10 @@
         @endphp
         @push('scripts')
             <script>
-                const stops = {!! json_encode($stopsData) !!};
+                const stops = @json($stopsData);
                 if (stops && stops.length > 0) {
                     const map = NL.map('map', [stops[0].lat, stops[0].lng], 13);
-                    stops.forEach((s, i) => NL.dot(map, s.lat, s.lng, NL.colors[s.b] || NL.colors.unrated, (i + 1) + '. ' + NL.esc(s.n)));
+                    stops.forEach((s, i) => NL.dot(map, s.lat, s.lng, NL.colors[s.b] || NL.colors.unrated, NL.popupText((i + 1) + '. ' + s.n)));
                     if (stops.length > 1) {
                         L.polyline(stops.map(s => [s.lat, s.lng]), { color: '#4f46e5', dashArray: '6 8' }).addTo(map);
                         map.fitBounds(stops.map(s => [s.lat, s.lng]), { padding: [30, 30] });

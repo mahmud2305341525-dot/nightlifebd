@@ -20,7 +20,7 @@ class VenueController extends Controller
             $q->where('owner_id', $request->user()->id);
         }
 
-        return view('partner.venues.index', ['venues' => $q->get()]);
+        return view('partner.venues.index', ['venues' => $q->paginate(20)->withQueryString()]);
     }
 
     public function create()

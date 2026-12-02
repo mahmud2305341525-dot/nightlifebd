@@ -20,9 +20,10 @@
                 {{-- Live community stats — graceful fallback in test/fresh-install environments --}}
                 @php
                     try {
-                        $totalReports = \App\Models\Report::verified()->count();
-                        $totalVenues  = \App\Models\Venue::approved()->count();
-                        $totalUsers   = \App\Models\User::count();
+                        $stats = \App\Support\PublicCatalogCache::welcomeStats();
+                        $totalReports = $stats['reports'];
+                        $totalVenues  = $stats['venues'];
+                        $totalUsers   = $stats['users'];
                     } catch (\Throwable) {
                         $totalReports = $totalVenues = $totalUsers = 0;
                     }

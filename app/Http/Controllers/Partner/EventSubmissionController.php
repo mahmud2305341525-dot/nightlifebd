@@ -31,9 +31,12 @@ class EventSubmissionController extends Controller
             'category' => ['required', 'in:'.implode(',', array_keys(Event::CATEGORIES))],
             'venue_id' => [
                 'required',
-                Rule::exists('venues', 'id')->where(fn ($query) => $request->user()->hasRole('super_admin')
-                    ? $query
-                    : $query->where('owner_id', $request->user()->id)),
+                Rule::exists('venues', 'id')->where(function ($query) use ($request) {
+                    $query->where('status', 'approved');
+                    if (! $request->user()->hasRole('super_admin')) {
+                        $query->where('owner_id', $request->user()->id);
+                    }
+                }),
             ],
             'address' => ['required', 'string', 'max:255'],
             'starts_at' => ['required', 'date'],

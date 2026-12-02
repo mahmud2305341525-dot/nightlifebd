@@ -53,7 +53,7 @@ class Stage4ProductionSecurityTest extends TestCase
             'venue_id' => $venue->id,
             'organizer_id' => $organizer->id,
             'title' => 'Security Symphony 2026',
-            'slug' => 'security-symphony-'.Str::random(6),
+            'slug' => 'security-symphony-' . Str::random(6),
             'description' => 'Security testing concert event.',
             'category' => 'concert',
             'area' => 'Gulshan',
@@ -206,14 +206,19 @@ class Stage4ProductionSecurityTest extends TestCase
             'provider_reference' => 'MOCK-TEST-REPLAY-1',
         ]);
 
-        $signature = hash_hmac('sha256', (string) $booking->provider_reference, (string) config('app.key'));
+        $payload = [
+            'provider_reference' => $booking->provider_reference,
+            'amount' => 500,
+            'currency' => 'BDT',
+            'event_type' => 'payment.confirmed',
+            'event_id' => 'evt-replay-1',
+            'timestamp' => (string) now()->timestamp,
+        ];
+        $signature = \App\Services\MockPaymentGateway::signPayload($payload);
 
         // First webhook confirms the booking
         $res1 = $this->withHeader('X-NightLifeBD-Mock-Signature', $signature)
-            ->postJson(route('payments.mock.webhook'), [
-                'provider_reference' => $booking->provider_reference,
-                'amount' => 500,
-            ]);
+            ->postJson(route('payments.mock.webhook'), $payload);
         $res1->assertOk();
         $this->assertSame('paid', $booking->fresh()->payment_status);
 
@@ -222,10 +227,7 @@ class Stage4ProductionSecurityTest extends TestCase
 
         // Second (replayed) webhook call
         $res2 = $this->withHeader('X-NightLifeBD-Mock-Signature', $signature)
-            ->postJson(route('payments.mock.webhook'), [
-                'provider_reference' => $booking->provider_reference,
-                'amount' => 500,
-            ]);
+            ->postJson(route('payments.mock.webhook'), $payload);
         $res2->assertOk();
 
         // Idempotency check: duplicate event was NOT created
@@ -251,14 +253,19 @@ class Stage4ProductionSecurityTest extends TestCase
             'provider_reference' => 'MOCK-TEST-CANCELLED-1',
         ]);
 
-        $signature = hash_hmac('sha256', (string) $booking->provider_reference, (string) config('app.key'));
+        $payload = [
+            'provider_reference' => $booking->provider_reference,
+            'amount' => 500,
+            'currency' => 'BDT',
+            'event_type' => 'payment.confirmed',
+            'event_id' => 'evt-cancelled-late-1',
+            'timestamp' => (string) now()->timestamp,
+        ];
+        $signature = \App\Services\MockPaymentGateway::signPayload($payload);
 
         // Delayed webhook arrives after cancellation
         $res = $this->withHeader('X-NightLifeBD-Mock-Signature', $signature)
-            ->postJson(route('payments.mock.webhook'), [
-                'provider_reference' => $booking->provider_reference,
-                'amount' => 500,
-            ]);
+            ->postJson(route('payments.mock.webhook'), $payload);
 
         $res->assertStatus(422);
         $res->assertJsonFragment(['status' => 'rejected']);
@@ -294,14 +301,19 @@ class Stage4ProductionSecurityTest extends TestCase
             'provider_reference' => 'MOCK-TEST-TAMPER-1',
         ]);
 
-        $signature = hash_hmac('sha256', (string) $booking->provider_reference, (string) config('app.key'));
+        $payload = [
+            'provider_reference' => $booking->provider_reference,
+            'amount' => 100,
+            'currency' => 'BDT',
+            'event_type' => 'payment.confirmed',
+            'event_id' => 'evt-tamper-amount-1',
+            'timestamp' => (string) now()->timestamp,
+        ];
+        $signature = \App\Services\MockPaymentGateway::signPayload($payload);
 
         // Attacker attempts to pay 100 BDT instead of 1000 BDT
         $res = $this->withHeader('X-NightLifeBD-Mock-Signature', $signature)
-            ->postJson(route('payments.mock.webhook'), [
-                'provider_reference' => $booking->provider_reference,
-                'amount' => 100,
-            ]);
+            ->postJson(route('payments.mock.webhook'), $payload);
 
         $res->assertStatus(422);
         $res->assertJsonFragment(['status' => 'rejected', 'message' => 'Payment amount mismatch']);

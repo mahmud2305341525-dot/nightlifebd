@@ -2,18 +2,18 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-use Illuminate\Support\Facades\Schedule;
-
-Schedule::command('safety:recalculate')->daily();
-Schedule::command('safety:check-timers')->everyMinute();
-Schedule::command('trips:check-stale')->everyMinute();
-Schedule::command('trips:purge')->hourly();
-Schedule::command('events:notify-upcoming')->dailyAt('18:00');
+Schedule::command('safety:recalculate')->daily()->withoutOverlapping();
+Schedule::command('safety:check-timers')->everyMinute()->withoutOverlapping();
+Schedule::command('trips:check-stale')->everyMinute()->withoutOverlapping();
+Schedule::command('trips:purge')->hourly()->withoutOverlapping();
+Schedule::command('events:notify-upcoming')->dailyAt('18:00')->withoutOverlapping();
 Schedule::command('nightlife:scheduler-heartbeat')->everyMinute();
-Schedule::command('havens:import')->weekly();
-Schedule::command('payments:expire')->everyMinute();
+Schedule::command('havens:import')->weekly()->withoutOverlapping();
+Schedule::command('payments:expire')->everyMinute()->withoutOverlapping();
+Schedule::command('nightlife:prune-retention')->daily()->withoutOverlapping();

@@ -3,12 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\AlertDelivery;
+use App\Models\AuditLog;
+use App\Models\EventBooking;
 use App\Models\Report;
+use App\Models\SosRequest;
+use App\Services\StaffAuthorizationService;
+use App\Support\PublicCatalogCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -55,42 +62,67 @@ class ProfileController extends Controller
     /**
      * Delete the user's account.
      */
-    public function destroy(Request $request): RedirectResponse
+    public function destroy(Request $request, StaffAuthorizationService $staffAuth): RedirectResponse
     {
         $request->validateWithBag('userDeletion', [
             'password' => ['required', 'current_password'],
         ]);
 
         $user = $request->user();
+        $userId = $user->id;
 
-        // Data Privacy & Safety Scoring Integrity:
-        // Disassociate and anonymize community reports so that personal user identity is completely removed
-        // while vital community incident evidence and venue safety scores remain preserved without foreign key errors.
-        Report::where('user_id', $user->id)->update([
-            'user_id' => null,
-            'is_anonymous' => true,
-        ]);
+        abort_if($user->admin_managed, 422, 'Environment-managed administrators cannot delete their account.');
+        $staffAuth->assertAnotherActiveSuperAdminRemains($user);
 
-        // Clean up user-specific private data
-        $user->emergencyContacts()->delete();
-        $user->trips()->delete();
-
-        // Release held event ticket capacity for any active future bookings before user deletion
-        foreach ($user->eventBookings()->with(['event', 'ticketTier'])->get() as $booking) {
-            if (! $booking->isCancelled() && $booking->event && $booking->event->starts_at->isFuture()) {
-                if ($booking->ticketTier) {
-                    $tier = $booking->ticketTier;
-                    $decrement = min($tier->booked_count, $booking->quantity);
-                    if ($decrement > 0) {
-                        $tier->decrement('booked_count', $decrement);
-                    }
-                }
-            }
-        }
-
+        // Logout before deleting the model so SessionGuard remember-token cycling cannot re-insert $user.
         Auth::logout();
 
-        $user->delete();
+        DB::transaction(function () use ($user, $userId) {
+            // Anonymize community reports while preserving incident evidence and safety scores.
+            $anonymizedReports = Report::where('user_id', $userId)->update([
+                'user_id' => null,
+                'is_anonymous' => true,
+            ]);
+
+            // Remove transient private safety/location/contact data.
+            $user->emergencyContacts()->delete();
+            $user->trips()->delete();
+            $user->safetyTimers()->delete();
+            $user->eventNotifications()->delete();
+            SosRequest::where('user_id', $userId)->delete();
+            AlertDelivery::where('user_id', $userId)->delete();
+
+            // Release held seats for active upcoming bookings and preserve financial + payment records anonymously.
+            $bookings = $user->eventBookings()->with(['event', 'ticketTier'])->get();
+            foreach ($bookings as $booking) {
+                if (! $booking->isCancelled() && $booking->event && $booking->event->starts_at->isFuture()) {
+                    if ($booking->ticketTier) {
+                        $tier = $booking->ticketTier;
+                        $decrement = min($tier->booked_count, $booking->quantity);
+                        if ($decrement > 0) {
+                            $tier->decrement('booked_count', $decrement);
+                        }
+                    }
+                    $booking->update(['status' => 'cancelled']);
+                }
+            }
+
+            // Disassociate financial booking & payment_event audit history from deleted user instead of cascading deletion.
+            $preservedBookings = EventBooking::where('user_id', $userId)->update(['user_id' => null]);
+
+            AuditLog::record(null, 'user.account_deleted', [
+                'anonymized_reports' => $anonymizedReports,
+                'preserved_bookings' => $preservedBookings,
+            ]);
+
+            if ($anonymizedReports > 0) {
+                DB::afterCommit(fn () => PublicCatalogCache::forgetReports());
+            }
+
+            $user->delete();
+        }, 3);
+
+        Storage::disk('local')->deleteDirectory("private_exports/{$userId}");
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

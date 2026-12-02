@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Event;
+use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -35,12 +36,7 @@ class EventController extends Controller
 
         $events = $query->paginate(12)->withQueryString();
 
-        $areas = Event::published()
-            ->upcoming()
-            ->distinct()
-            ->pluck('area')
-            ->sort()
-            ->values();
+        $areas = PublicCatalogCache::eventAreas();
 
         $categories = Event::CATEGORIES;
 

@@ -23,10 +23,11 @@ class ReportPhotoController extends Controller
         }
 
         $user = $request->user();
+        $isPublic = ($report->status === 'verified' && (bool) $photo->is_public);
         $isAuthorized = false;
 
-        // 1. Verified reports are part of public community safety records and verified venue reviews
-        if ($report->status === 'verified') {
+        // 1. Public access requires BOTH report verification AND explicit moderator publication
+        if ($isPublic) {
             $isAuthorized = true;
         }
         // 2. Administrators and moderators can inspect photos for any report (pending, verified, rejected)
@@ -59,7 +60,6 @@ class ReportPhotoController extends Controller
         $fullSystemPath = $disk->path($relPath);
         $mime = $disk->mimeType($relPath) ?: 'image/jpeg';
         $ext = pathinfo($fullSystemPath, PATHINFO_EXTENSION) ?: 'jpg';
-        $isPublic = ($report->status === 'verified');
 
         $headers = [
             'Content-Type' => $mime,

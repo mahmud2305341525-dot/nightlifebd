@@ -22,7 +22,20 @@ return [
     'duplicate_vector_store' => env('NIGHTLIFE_DUPLICATE_VECTOR_STORE', 'sql'),
     'require_real_mail' => (bool) env('NIGHTLIFE_REQUIRE_REAL_MAIL', false),
     'require_sms' => (bool) env('NIGHTLIFE_REQUIRE_SMS', false),
-    'payments_driver' => env('NIGHTLIFE_PAYMENTS_DRIVER', 'mock'),
+    'payments_driver' => env('NIGHTLIFE_PAYMENTS_DRIVER', 'none'),
+    'currency' => strtoupper((string) env('NIGHTLIFE_CURRENCY', 'BDT')),
+    'mock_webhook_secret' => env('NIGHTLIFE_MOCK_WEBHOOK_SECRET'),
+    'export_require_reauth' => (bool) env('NIGHTLIFE_EXPORT_REQUIRE_REAUTH', false),
+    'catalog_cache_ttl' => max(30, (int) env('NIGHTLIFE_CATALOG_CACHE_TTL', 300)),
+    'retention' => [
+        'trip_pings_hours' => max(1, (int) env('NIGHTLIFE_RETENTION_TRIP_PINGS_HOURS', 72)),
+        'sos_requests_hours' => max(1, (int) env('NIGHTLIFE_RETENTION_SOS_HOURS', 24)),
+        'alert_deliveries_days' => max(1, (int) env('NIGHTLIFE_RETENTION_ALERT_DELIVERIES_DAYS', 90)),
+        'event_notifications_days' => max(1, (int) env('NIGHTLIFE_RETENTION_EVENT_NOTIFICATIONS_DAYS', 60)),
+        'rejected_report_photos_days' => max(1, (int) env('NIGHTLIFE_RETENTION_REJECTED_PHOTOS_DAYS', 30)),
+        'temp_exports_minutes' => max(1, (int) env('NIGHTLIFE_RETENTION_TEMP_EXPORTS_MINUTES', 60)),
+        'retain_financial_and_audit_logs' => true,
+    ],
     'routing_driver' => env('NIGHTLIFE_ROUTING_DRIVER', 'ors'),
 
     /*

@@ -27,12 +27,14 @@ class DemoSimulatorController extends Controller
 {
     public function __construct()
     {
-        abort_unless(config('nightlife.demo_enabled', false), 404);
+        abort_if(app()->isProduction() || ! config('nightlife.demo_enabled', false), 404);
     }
 
     /** Dedicated presentation dashboard view */
     public function index()
     {
+        $this->authorizeDemoStaff();
+
         return view('demo.index', [
             'users' => [
                 'user' => User::where('email', 'user@test.com')->first(),
@@ -49,11 +51,7 @@ class DemoSimulatorController extends Controller
     /** 1-Click user login / role switch for authenticated demo operators */
     public function switchUser(Request $request, string $role)
     {
-        if (! Auth::check()) {
-            return redirect()->guest(route('login'));
-        }
-
-        abort_unless(Auth::user()->isStaff(), 403, __('Unauthorized. Staff privileges required to switch demo roles.'));
+        $prevUser = $this->authorizeDemoStaff();
 
         $roleMap = [
             'user' => 'user@test.com',
@@ -65,15 +63,27 @@ class DemoSimulatorController extends Controller
         $email = $roleMap[$role] ?? null;
         abort_unless($email, 404, 'Unknown demo role');
 
+        if ($role === 'admin' && ! $prevUser->hasRole('super_admin')) {
+            abort(403, __('Safety moderators cannot escalate to super administrator accounts in demo mode.'));
+        }
+
         $user = User::where('email', $email)->first();
         if (! $user) {
             return back()->with('error', "User {$email} not found. Did you run php artisan migrate --seed?");
         }
 
-        $prevUser = Auth::user();
+        if ($user->hasRole('super_admin') && ! $prevUser->hasRole('super_admin')) {
+            abort(403, __('Unauthorized super administrator impersonation attempt.'));
+        }
+
+        abort_if($user->is_banned, 403, __('Cannot switch to a banned demo account.'));
+
         Auth::login($user);
+        $request->session()->regenerate();
+
         AuditLog::record($user->id, 'demo.role_switched', [
-            'from_user' => $prevUser?->email,
+            'actor_id' => $prevUser->id,
+            'from_user' => $prevUser->email,
             'to_user' => $user->email,
             'role' => $role,
         ]);
@@ -84,10 +94,7 @@ class DemoSimulatorController extends Controller
     /** Scenario 1: Inject realistic verified incident and recalculate affected venue/area */
     public function simulateIncident(Request $request, SafetyScoreService $scores)
     {
-        if (! Auth::check()) {
-            return redirect()->guest(route('login'));
-        }
-        $user = Auth::user();
+        $user = $this->authorizeDemoStaff();
 
         // Target a Dhanmondi venue or first approved venue
         $venue = Venue::approved()->where('area', 'like', '%Dhanmondi%')->first() ?? Venue::approved()->first();
@@ -126,10 +133,7 @@ class DemoSimulatorController extends Controller
     /** Scenario 2: Simulate expired safety timer triggering emergency alert */
     public function simulateTimerAlert(Request $request, AlertService $alerts)
     {
-        if (! Auth::check()) {
-            return redirect()->guest(route('login'));
-        }
-        $user = Auth::user();
+        $user = $this->authorizeDemoStaff();
 
         // Ensure user has at least one mock emergency contact for demonstration
         if (! $user->emergencyContacts()->exists()) {
@@ -159,10 +163,7 @@ class DemoSimulatorController extends Controller
     /** Scenario 3: Simulate spam/malicious report rejection and watch trust score drop */
     public function simulateSpam(Request $request)
     {
-        if (! Auth::check()) {
-            return redirect()->guest(route('login'));
-        }
-        $user = Auth::user();
+        $user = $this->authorizeDemoStaff();
 
         $oldTrust = $user->trust_score;
 
@@ -194,11 +195,7 @@ class DemoSimulatorController extends Controller
     /** 1-Click Demo Reset (same as php artisan demo:reset --yes) */
     public function reset(Request $request, SafetyScoreService $scores)
     {
-        if (! Auth::check()) {
-            return redirect()->guest(route('login'));
-        }
-
-        abort_unless(Auth::user()->isStaff(), 403, __('Unauthorized. Staff privileges required to reset demo state.'));
+        $this->authorizeDemoStaff();
 
         TripPing::query()->delete();
         Trip::query()->delete();
@@ -215,5 +212,20 @@ class DemoSimulatorController extends Controller
         $count = $scores->recalcAll();
 
         return back()->with('status', "🔄 Demo state cleanly reset! ({$count} venue scores recalculated, ephemeral trips/timers cleared).");
+    }
+
+    private function authorizeDemoStaff(): User
+    {
+        abort_if(app()->isProduction() || ! config('nightlife.demo_enabled', false), 404);
+
+        $user = Auth::user();
+        if (! $user) {
+            abort(403, __('Authentication required.'));
+        }
+
+        abort_if($user->is_banned, 403, __('Your account has been suspended by a moderator.'));
+        abort_unless($user->isStaff(), 403, __('Unauthorized. Staff privileges required for demo simulator controls.'));
+
+        return $user;
     }
 }
