@@ -109,8 +109,7 @@
             const map = NL.map('map');
             const group = [];
             venues.forEach(v => {
-                NL.dot(map, v.lat, v.lng, NL.colors[v.badge] || NL.colors.unrated,
-                    `<b>${NL.esc(v.name)}</b><br>${NL.esc(v.area)} · ${NL.esc(v.badge)}<br><a href="/venues/${v.id}">Details</a>`);
+                NL.dot(map, v.lat, v.lng, NL.colors[v.badge] || NL.colors.unrated, NL.popupVenue(v));
                 group.push([v.lat, v.lng]);
             });
             if (group.length > 1) map.fitBounds(group, { padding: [30, 30] });

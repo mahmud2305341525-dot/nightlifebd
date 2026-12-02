@@ -38,7 +38,9 @@ class HttpSmsChannel implements SmsChannel
                 'error' => null,
             ];
         } catch (\Throwable $e) {
-            return ['status' => 'failed', 'provider_message_id' => null, 'error' => mb_substr($e->getMessage(), 0, 1000)];
+            $safeErr = preg_replace('/\b(?:\+?8801|01)[3-9]\d{8}\b/', '[phone]', $e->getMessage()) ?? $e->getMessage();
+
+            return ['status' => 'failed', 'provider_message_id' => null, 'error' => mb_substr($safeErr, 0, 500)];
         }
     }
 }

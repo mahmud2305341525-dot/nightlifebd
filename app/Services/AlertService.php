@@ -100,15 +100,16 @@ class AlertService
                     ]);
                 } catch (\Throwable $e) {
                     $emailResult['failed']++;
+                    $safeErr = $this->sanitizeError($e->getMessage());
                     AlertDelivery::create([
                         'user_id' => $user->id,
                         'emergency_contact_id' => $c->id,
                         'channel' => 'email',
                         'status' => 'failed',
-                        'error' => mb_substr($e->getMessage(), 0, 1000),
+                        'error' => $safeErr,
                         'attempted_at' => now(),
                     ]);
-                    Log::warning('Alert email failed: '.$e->getMessage());
+                    Log::warning('Alert email failed', ['exception' => class_basename($e), 'error' => $safeErr]);
                 }
             }
 
@@ -146,13 +147,14 @@ class AlertService
                         }
                     } catch (\Throwable $e) {
                         $telegramResult['failed']++;
-                        Log::warning('Alert Telegram connection failed: '.$e->getMessage());
+                        $safeErr = $this->sanitizeError($e->getMessage());
+                        Log::warning('Alert Telegram connection failed', ['exception' => class_basename($e), 'error' => $safeErr]);
                         AlertDelivery::create([
                             'user_id' => $user->id,
                             'emergency_contact_id' => $c->id,
                             'channel' => 'telegram',
                             'status' => 'failed',
-                            'error' => mb_substr($e->getMessage(), 0, 1000),
+                            'error' => $safeErr,
                             'attempted_at' => now(),
                         ]);
                     }
@@ -260,5 +262,14 @@ class AlertService
             'summary' => $summary,
             'is_simulation' => $isSimulation,
         ];
+    }
+
+    private function sanitizeError(string $message): string
+    {
+        $sanitized = preg_replace('/bot[0-9]+:[A-Za-z0-9_-]+/', 'bot[REDACTED]', $message) ?? $message;
+        $sanitized = preg_replace('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', '[email]', $sanitized) ?? $sanitized;
+        $sanitized = preg_replace('/\b(?:\+?8801|01)[3-9]\d{8}\b/', '[phone]', $sanitized) ?? $sanitized;
+
+        return mb_substr($sanitized, 0, 500);
     }
 }

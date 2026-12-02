@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Trip;
 use App\Services\AlertService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 
 class CheckStaleTrips extends Command
 {
@@ -16,8 +17,9 @@ class CheckStaleTrips extends Command
     public function handle(AlertService $alerts): int
     {
         $cutoff = now()->subMinutes(15);
+        $count = 0;
 
-        $staleTrips = Trip::with('user.emergencyContacts')
+        Trip::with('user.emergencyContacts')
             ->whereNull('ended_at')
             ->whereNull('stale_alerted_at')
             ->where(function ($q) use ($cutoff) {
@@ -27,41 +29,69 @@ class CheckStaleTrips extends Command
                     $sub->whereNull('last_ping_at')->where('created_at', '<=', $cutoff);
                 })->orWhere('expires_at', '<=', now());
             })
-            ->get();
+            ->chunkById(100, function ($staleTrips) use ($alerts, &$count) {
+                foreach ($staleTrips as $trip) {
+                    $user = $trip->user;
+                    if (! $user || $user->emergencyContacts->isEmpty()) {
+                        continue;
+                    }
 
-        $count = 0;
-        foreach ($staleTrips as $trip) {
-            $user = $trip->user;
-            if (! $user || $user->emergencyContacts->isEmpty()) {
-                continue;
-            }
+                    // Atomic claim prevents duplicate alerts under concurrent/overlapping scheduler runs.
+                    $claimed = Trip::whereKey($trip->id)
+                        ->whereNull('ended_at')
+                        ->whereNull('stale_alerted_at')
+                        ->update(['stale_alerted_at' => now(), 'low_confidence' => true]);
 
-            $trackLink = route('track.show', $trip->token);
-            $lastCoords = ($trip->last_lat && $trip->last_lng)
-                ? "near {$trip->last_lat}, {$trip->last_lng}"
-                : 'initial departure point';
+                    if ($claimed !== 1) {
+                        continue;
+                    }
 
-            $msg = "NightLifeBD Safety Alert: {$user->name}'s active live trip"
-                .($trip->destination ? " to {$trip->destination}" : '')
-                ." has stopped sending location updates for over 15 minutes (last seen {$lastCoords})."
-                ." View live tracking: {$trackLink}."
-                .' Please call them to ensure their safety. In an emergency dial 999.';
+                    try {
+                        $trackLink = route('track.show', $trip->token);
+                        $lastCoords = ($trip->last_lat && $trip->last_lng)
+                            ? "near {$trip->last_lat}, {$trip->last_lng}"
+                            : 'initial departure point';
 
-            $sent = $alerts->notifyContacts($user, 'NightLifeBD live trip safety alert', $msg);
+                        $msg = "NightLifeBD Safety Alert: {$user->name}'s active live trip"
+                            .($trip->destination ? " to {$trip->destination}" : '')
+                            ." has stopped sending location updates for over 15 minutes (last seen {$lastCoords})."
+                            ." View live tracking: {$trackLink}."
+                            .' Please call them to ensure their safety. In an emergency dial 999.';
 
-            $trip->update(['stale_alerted_at' => now(), 'low_confidence' => true]);
+                        $sent = $alerts->notifyContacts($user, 'NightLifeBD live trip safety alert', $msg);
 
-            AuditLog::record($user->id, 'trip.stale_alerted', [
-                'trip_id' => $trip->id,
-                'contacts' => $sent['contacts'],
-                'email' => $sent['email'],
-                'telegram' => $sent['telegram'],
-                'is_simulation' => $sent['is_simulation'],
-            ]);
+                        $delivery = $sent['delivery'] ?? [];
+                        $failed = (int) (($delivery['telegram']['failed'] ?? 0) + ($delivery['email']['failed'] ?? 0) + ($delivery['sms']['failed'] ?? 0));
+                        $confirmed = (int) (($delivery['telegram']['confirmed'] ?? 0) + ($delivery['email']['confirmed'] ?? 0) + ($delivery['sms']['confirmed'] ?? 0));
 
-            $this->line("Sent stale trip safety alert to contacts of {$user->name} (#{$user->id})");
-            $count++;
-        }
+                        if ($failed > 0 && $confirmed === 0) {
+                            Trip::whereKey($trip->id)->update(['stale_alerted_at' => null]);
+                            Log::warning('CheckStaleTrips delivery failed across all channels; claim released for retry', [
+                                'trip_id' => $trip->id,
+                            ]);
+
+                            continue;
+                        }
+
+                        AuditLog::record($user->id, 'trip.stale_alerted', [
+                            'trip_id' => $trip->id,
+                            'contacts' => $sent['contacts'],
+                            'email' => $sent['email'],
+                            'telegram' => $sent['telegram'],
+                            'is_simulation' => $sent['is_simulation'],
+                        ]);
+
+                        $this->line("Sent stale trip safety alert to contacts of {$user->name} (#{$user->id})");
+                        $count++;
+                    } catch (\Throwable $e) {
+                        Trip::whereKey($trip->id)->update(['stale_alerted_at' => null]);
+                        Log::warning('CheckStaleTrips exception; claim released for retry', [
+                            'trip_id' => $trip->id,
+                            'exception' => class_basename($e),
+                        ]);
+                    }
+                }
+            });
 
         $this->info("{$count} stale live trip(s) alerted.");
 

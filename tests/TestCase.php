@@ -23,6 +23,14 @@ abstract class TestCase extends BaseTestCase
         $u = User::factory()->create($attrs);
         $u->assignRole($role);
 
+        if ($role === 'venue_partner') {
+            $u->ownerProfile()->create([
+                'business_name' => $u->name.' Venue',
+                'phone' => '+8801700000000',
+                'verification_status' => 'approved',
+            ]);
+        }
+
         return $u;
     }
 

@@ -40,12 +40,19 @@ class VenueOwnerAccountTest extends TestCase
             'account_type' => 'venue_owner',
             'business_name' => 'Safe Cafe',
             'phone' => '+8801712345678',
-        ])->assertRedirect(route('partner.dashboard', absolute: false));
+        ])->assertRedirect(route('dashboard', absolute: false));
 
         $user = User::where('email', 'owner@example.com')->firstOrFail();
         $this->assertTrue($user->hasRole('user'));
-        $this->assertTrue($user->hasRole('venue_partner'));
-        $this->assertDatabaseHas('venue_owner_profiles', ['user_id' => $user->id, 'business_name' => 'Safe Cafe']);
+        $this->assertFalse($user->hasRole('venue_partner'));
+        $this->assertDatabaseHas('venue_owner_profiles', [
+            'user_id' => $user->id,
+            'business_name' => 'Safe Cafe',
+            'verification_status' => 'pending',
+        ]);
+        $this->actingAs($user)->get('/partner/dashboard')->assertRedirect(route('verification.notice'));
+        $user->markEmailAsVerified();
+        $this->actingAs($user->fresh())->get('/partner/dashboard')->assertForbidden();
     }
 
     public function test_owner_fields_are_required_and_role_request_is_ignored(): void
@@ -65,7 +72,10 @@ class VenueOwnerAccountTest extends TestCase
     public function test_owner_dashboard_is_role_protected(): void
     {
         $owner = $this->userWithRole('venue_partner');
-        $owner->ownerProfile()->create(['business_name' => 'Owner Cafe', 'phone' => '+8801712345678']);
+        $owner->ownerProfile()->updateOrCreate(
+            ['user_id' => $owner->id],
+            ['business_name' => 'Owner Cafe', 'phone' => '+8801712345678', 'verification_status' => 'approved']
+        );
         $this->actingAs($owner)->get('/partner/dashboard')->assertOk();
 
         $normal = $this->userWithRole('user');

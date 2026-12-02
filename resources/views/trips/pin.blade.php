@@ -7,6 +7,7 @@
         <h1 style="font-size:18px">Enter trip PIN</h1>
         <input type="password" name="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required style="width:100%;padding:10px;border-radius:6px;margin-bottom:10px">
         @error('pin')<p style="color:#fca5a5">{{ $message }}</p>@enderror
+        @if (! empty($pinError))<p style="color:#fca5a5">{{ $pinError }}</p>@endif
         <button style="width:100%;padding:10px;border-radius:6px;background:#4f46e5;color:white">View trip</button>
     </form>
 </body>

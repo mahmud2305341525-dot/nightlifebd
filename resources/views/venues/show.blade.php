@@ -304,7 +304,7 @@
                             <div class="flex gap-2 mt-2">
                                 @foreach ($r->photos as $photo)
                                     <a href="{{ $photo->url() }}" target="_blank" class="block">
-                                        <img src="{{ $photo->thumbUrl() }}" alt="{{ __('Evidence photo') }}" class="w-16 h-16 object-cover rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition">
+                                        <img src="{{ $photo->thumbUrl() }}" alt="{{ __('Evidence photo') }}" loading="lazy" decoding="async" class="w-16 h-16 object-cover rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition">
                                     </a>
                                 @endforeach
                             </div>
@@ -397,7 +397,7 @@
                             <div class="flex gap-2 mt-2">
                                 @foreach ($review->photos as $photo)
                                     <a href="{{ $photo->url() }}" target="_blank" class="block">
-                                        <img src="{{ $photo->thumbUrl() }}" alt="{{ __('Review photo') }}" class="w-14 h-14 object-cover rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition">
+                                        <img src="{{ $photo->thumbUrl() }}" alt="{{ __('Review photo') }}" loading="lazy" decoding="async" class="w-14 h-14 object-cover rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition">
                                     </a>
                                 @endforeach
                             </div>
@@ -455,7 +455,7 @@
     @push('scripts')
         <script>
             const map = NL.map('map', [{{ $venue->lat }}, {{ $venue->lng }}], 16);
-            NL.dot(map, {{ $venue->lat }}, {{ $venue->lng }}, NL.colors[@json($venue->badgeFor($bucket))], @json($venue->name));
+            NL.dot(map, {{ $venue->lat }}, {{ $venue->lng }}, NL.colors[@json($venue->badgeFor($bucket))], NL.popupText(@json($venue->name)));
         </script>
     @endpush
 </x-app-layout>

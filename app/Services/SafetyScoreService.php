@@ -24,9 +24,11 @@ class SafetyScoreService
     public function recalcAll(): int
     {
         $n = 0;
-        Venue::approved()->get()->each(function (Venue $v) use (&$n) {
-            $this->recalcVenue($v);
-            $n++;
+        Venue::approved()->chunkById(50, function (Collection $venues) use (&$n) {
+            foreach ($venues as $v) {
+                $this->recalcVenue($v);
+                $n++;
+            }
         });
 
         return $n;

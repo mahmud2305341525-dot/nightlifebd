@@ -46,12 +46,20 @@
                                 <span>📦</span> {{ __('Data Portability & Privacy') }}
                             </h2>
                             <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                                {{ __('Download a portable JSON archive of your personal account data, emergency contacts, report history, and trip logs.') }}
+                                {{ __('Download a portable JSON archive of your account profile, emergency contacts, reports, safety timers, trips, bookings, favorites, claims, appeals, and notifications.') }}
                             </p>
                         </header>
-                        <a href="{{ route('profile.export') }}" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-semibold text-xs rounded-md shadow-sm transition">
-                            <span>⬇️</span> {{ __('Download My Data (JSON)') }}
-                        </a>
+                        <form method="POST" action="{{ route('profile.export.confirmed') }}" class="space-y-3">
+                            @csrf
+                            <div>
+                                <x-input-label for="export_current_password" :value="__('Confirm current password to export')" />
+                                <x-text-input id="export_current_password" name="current_password" type="password" class="block mt-1 w-full" autocomplete="current-password" required />
+                                <x-input-error :messages="$errors->get('current_password')" class="mt-2" />
+                            </div>
+                            <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-semibold text-xs rounded-md shadow-sm transition">
+                                <span>⬇️</span> {{ __('Download My Data (JSON)') }}
+                            </button>
+                        </form>
                     </section>
                 </div>
             </div>

@@ -62,6 +62,7 @@ class ProductionSecurityHardeningTest extends TestCase
         config(['nightlife.demo_enabled' => true]);
 
         $staffOperator = $this->userWithRole('safety_admin', ['email' => 'operator@test.com']);
+        $citizen = $this->userWithRole('user', ['email' => 'user@test.com']);
         $adminUser = $this->userWithRole('super_admin', ['email' => 'admin@test.com']);
 
         // Authenticated staff user can view demo command center
@@ -69,12 +70,17 @@ class ProductionSecurityHardeningTest extends TestCase
             ->get('/demo')
             ->assertStatus(200);
 
-        // Authenticated staff user can switch to admin in demo mode
+        // Safety moderator cannot escalate to super_admin in demo mode
         $this->actingAs($staffOperator)
             ->post('/demo/switch/admin')
+            ->assertForbidden();
+
+        // Permitted demo switch works and super_admin can switch freely
+        $this->actingAs($adminUser)
+            ->post('/demo/switch/user')
             ->assertRedirect();
 
-        $this->assertAuthenticatedAs($adminUser);
+        $this->assertAuthenticatedAs($citizen);
     }
 
     public function test_ordinary_user_cannot_access_super_admin_or_moderator_actions(): void

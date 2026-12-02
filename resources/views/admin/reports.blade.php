@@ -14,7 +14,7 @@
                 <div class="flex justify-between gap-2 flex-wrap">
                     <div class="font-semibold text-slate-800 dark:text-slate-100">
                         #{{ $r->id }} · {{ $r->venue?->name ?? __('Map location') }}
-                        <span class="text-slate-400 dark:text-slate-500 font-normal">· {{ $r->incident_time->format('d M h:i A') }} · {{ $r->user->name }} ({{ __('trust') }} {{ number_format($r->user->trust_score, 2) }})</span>
+                        <span class="text-slate-400 dark:text-slate-500 font-normal">· {{ $r->incident_time->format('d M h:i A') }} · {{ $r->user?->name ?? __('Anonymous') }}@if ($r->user) ({{ __('trust') }} {{ number_format($r->user->trust_score, 2) }})@endif</span>
                     </div>
                     <div class="flex flex-wrap gap-1 text-xs">
                         @if ($r->rating)
@@ -48,18 +48,38 @@
 
                 {{-- Photo evidence thumbnails --}}
                 @if ($r->photos && $r->photos->isNotEmpty())
-                    <div class="flex gap-2 flex-wrap">
+                    <div class="flex gap-3 flex-wrap items-end">
                         @foreach ($r->photos as $photo)
-                            <a href="{{ $photo->url() }}" target="_blank" class="block" title="{{ __('View full photo') }}">
-                                <img src="{{ $photo->thumbUrl() }}" alt="{{ __('Evidence photo') }}" class="w-20 h-20 object-cover rounded-lg border-2 border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition shadow-sm">
-                            </a>
-                            @if ($photo->ai_advice)
-                                <span class="text-[10px] text-slate-500 self-end max-w-44">
-                                    {{ ucfirst($photo->ai_relevance ?? 'unknown') }} · {{ $photo->ai_advice }}
-                                    @if ($photo->ai_faces_blur_suggested) · {{ __('Blur faces/plates suggested') }}@endif
-                                    @if ($photo->ai_explicit_flagged) · {{ __('Explicit content flag') }}@endif
-                                </span>
-                            @endif
+                            <div class="flex flex-col gap-1 border border-slate-200 dark:border-slate-700 rounded-lg p-1.5 bg-slate-50 dark:bg-slate-800/50">
+                                <a href="{{ $photo->url() }}" target="_blank" class="block" title="{{ __('View full photo') }}">
+                                    <img src="{{ $photo->thumbUrl() }}" alt="{{ __('Evidence photo') }}" loading="lazy" decoding="async" class="w-20 h-20 object-cover rounded-lg border-2 border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition shadow-sm">
+                                </a>
+                                <div class="flex items-center justify-between gap-1 text-[10px]">
+                                    <span class="px-1.5 py-0.5 rounded {{ $photo->is_public ? 'bg-green-100 text-green-800 dark:bg-green-950/60 dark:text-green-300' : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200' }}">
+                                        {{ $photo->is_public ? __('Public') : __('Private') }}
+                                    </span>
+                                    @if ($r->status === 'verified')
+                                        @if ($photo->is_public)
+                                            <form method="POST" action="{{ route('admin.reports.photos.unpublish', $photo) }}">
+                                                @csrf
+                                                <button type="submit" class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 font-semibold">{{ __('Hide') }}</button>
+                                            </form>
+                                        @else
+                                            <form method="POST" action="{{ route('admin.reports.photos.publish', $photo) }}">
+                                                @csrf
+                                                <button type="submit" class="px-1.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">{{ __('Publish') }}</button>
+                                            </form>
+                                        @endif
+                                    @endif
+                                </div>
+                                @if ($photo->ai_advice)
+                                    <span class="text-[10px] text-slate-500 max-w-44">
+                                        {{ ucfirst($photo->ai_relevance ?? 'unknown') }} · {{ $photo->ai_advice }}
+                                        @if ($photo->ai_faces_blur_suggested) · {{ __('Blur faces/plates suggested') }}@endif
+                                        @if ($photo->ai_explicit_flagged) · {{ __('Explicit content flag') }}@endif
+                                    </span>
+                                @endif
+                            </div>
                         @endforeach
                         <span class="text-xs text-slate-400 dark:text-slate-500 self-end">📸 {{ $r->photos->count() }} {{ __('photo(s)') }}</span>
                     </div>

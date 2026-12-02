@@ -30,8 +30,8 @@ class AuthenticatedSessionController extends Controller
 
         $user = Auth::user();
         $target = $user->hasAnyRole(['super_admin', 'safety_admin'])
-            ? ($user->hasRole('super_admin') ? 'admin.dashboard' : 'admin.dashboard')
-            : ($user->hasRole('venue_partner') ? 'partner.dashboard' : 'dashboard');
+            ? 'admin.dashboard'
+            : (($user->hasRole('venue_partner') && $user->ownerProfile?->verification_status === 'approved') ? 'partner.dashboard' : 'dashboard');
 
         return redirect()->intended(route($target, absolute: false));
     }

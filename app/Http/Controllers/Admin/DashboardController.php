@@ -67,9 +67,15 @@ class DashboardController extends Controller
             $trendFilled[$key] = $reportsTrend[$key] ?? 0;
         }
 
-        // --- Venue statistics ---
-        $venueCount = Venue::approved()->count();
-        $pendingVenues = Venue::where('status', 'pending')->count();
+        // --- Venue statistics (single conditional aggregate query) ---
+        $venueStats = Venue::query()
+            ->selectRaw("
+                COALESCE(SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END), 0) as approved_count,
+                COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) as pending_count
+            ")
+            ->first();
+        $venueCount = (int) ($venueStats->approved_count ?? 0);
+        $pendingVenues = (int) ($venueStats->pending_count ?? 0);
 
         // Safety score distribution (histogram: 0-20, 20-40, 40-60, 60-80, 80-100)
         $scoreDistribution = Venue::approved()
@@ -104,17 +110,34 @@ class DashboardController extends Controller
             ->get()
             ->filter(fn ($v) => $v->incident_count > 0);
 
-        // --- User statistics ---
-        $totalUsers = User::count();
-        $activeUsersWeek = User::where('updated_at', '>=', $sevenDaysAgo)->count();
-        $newUsersWeek = User::where('created_at', '>=', $sevenDaysAgo)->count();
-        $bannedUsers = User::where('is_banned', true)->count();
-        $registeredOwners = VenueOwnerProfile::count();
-        $ownersAwaitingVerification = VenueOwnerProfile::where('verification_status', 'pending')->count();
+        // --- User & owner statistics (consolidated conditional aggregates) ---
+        $userStats = User::query()
+            ->selectRaw('
+                COUNT(*) as total_users,
+                COALESCE(SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END), 0) as active_week,
+                COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) as new_week,
+                COALESCE(SUM(CASE WHEN is_banned = 1 THEN 1 ELSE 0 END), 0) as banned_users
+            ', [$sevenDaysAgo, $sevenDaysAgo])
+            ->first();
+        $totalUsers = (int) ($userStats->total_users ?? 0);
+        $activeUsersWeek = (int) ($userStats->active_week ?? 0);
+        $newUsersWeek = (int) ($userStats->new_week ?? 0);
+        $bannedUsers = (int) ($userStats->banned_users ?? 0);
+
+        $ownerStats = VenueOwnerProfile::query()
+            ->selectRaw("
+                COUNT(*) as total_owners,
+                COALESCE(SUM(CASE WHEN verification_status = 'pending' THEN 1 ELSE 0 END), 0) as pending_owners
+            ")
+            ->first();
+        $registeredOwners = (int) ($ownerStats->total_owners ?? 0);
+        $ownersAwaitingVerification = (int) ($ownerStats->pending_owners ?? 0);
+
         $pendingClaims = VenueClaim::where('status', 'pending')->count();
         $pendingTakedowns = TakedownRequest::where('status', 'pending')->count();
         $pendingAppeals = ReportAppeal::where('status', 'pending')->count();
         $openFlags = ReportFlag::where('status', 'pending')->count();
+
         $recentAuditEntries = AuditLog::with('user:id,name')->latest()->limit(10)->get();
         $ownerSafetyEdits = AuditLog::where('action', 'venue.safety_fields_changed')->where('created_at', '>=', $thirtyDaysAgo)->count();
 

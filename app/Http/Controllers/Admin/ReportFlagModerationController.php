@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\ReportFlag;
 use App\Services\SafetyScoreService;
+use App\Services\StaffAuthorizationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ReportFlagModerationController extends Controller
 {
@@ -37,42 +40,54 @@ class ReportFlagModerationController extends Controller
         return back()->with('status', __('Report flag was dismissed.'));
     }
 
-    public function resolve(Request $request, ReportFlag $flag, SafetyScoreService $scores)
+    public function resolve(Request $request, ReportFlag $flag, SafetyScoreService $scores, StaffAuthorizationService $staffAuth)
     {
-        $action = $request->input('action', 'reject_report');
+        $validated = $request->validate([
+            'action' => ['nullable', Rule::in(['reject_report', 'ban_author'])],
+        ]);
+        $action = $validated['action'] ?? 'reject_report';
         $report = $flag->report;
 
         if ($action === 'ban_author' && $report->user) {
-            $report->user->update(['is_banned' => true]);
-            $report->update(['status' => 'rejected']);
-            $scores->recalcAffectedBy($report);
-            $actionText = 'Author banned and report rejected';
-        } else {
-            $report->update(['status' => 'rejected']);
-            $scores->recalcAffectedBy($report);
-            $actionText = 'Report rejected and removed from safety scoring';
+            $staffAuth->assertCanBanOrSuspend($request->user(), $report->user);
         }
 
-        $flag->update([
-            'status' => 'resolved',
-            'reviewed_by' => $request->user()->id,
-            'action_taken' => $actionText,
-        ]);
+        $actionText = DB::transaction(function () use ($request, $flag, $report, $action, $staffAuth) {
+            if ($action === 'ban_author' && $report->user) {
+                $report->user->forceFill(['is_banned' => true])->save();
+                $staffAuth->revokeSessions($report->user);
+                $report->update(['status' => 'rejected']);
+                $text = 'Author banned and report rejected';
+            } else {
+                $report->update(['status' => 'rejected']);
+                $text = 'Report rejected and removed from safety scoring';
+            }
 
-        // Resolve other pending flags on this same report
-        ReportFlag::where('report_id', $report->id)
-            ->where('status', 'pending')
-            ->update([
+            $flag->update([
                 'status' => 'resolved',
                 'reviewed_by' => $request->user()->id,
-                'action_taken' => $actionText,
+                'action_taken' => $text,
             ]);
 
-        AuditLog::record($request->user()->id, 'report_flag.resolved', [
-            'flag_id' => $flag->id,
-            'report_id' => $report->id,
-            'action' => $action,
-        ]);
+            // Resolve other pending flags on this same report
+            ReportFlag::where('report_id', $report->id)
+                ->where('status', 'pending')
+                ->update([
+                    'status' => 'resolved',
+                    'reviewed_by' => $request->user()->id,
+                    'action_taken' => $text,
+                ]);
+
+            AuditLog::record($request->user()->id, 'report_flag.resolved', [
+                'flag_id' => $flag->id,
+                'report_id' => $report->id,
+                'action' => $action,
+            ]);
+
+            return $text;
+        }, 3);
+
+        $scores->recalcAffectedBy($report);
 
         return back()->with('status', __('Report flag resolved: :action.', ['action' => $actionText]));
     }

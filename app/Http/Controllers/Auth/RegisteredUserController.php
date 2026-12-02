@@ -50,8 +50,8 @@ class RegisteredUserController extends Controller
                 'email' => $request->email,
                 'password' => Hash::make($request->password),
             ]);
-            $roles = $accountType === 'venue_owner' ? ['user', 'venue_partner'] : ['user'];
-            $user->syncRoles(array_map(fn ($role) => Role::findOrCreate($role), $roles));
+            // Pending venue owner applicants remain regular citizens until administrator approval.
+            $user->syncRoles([Role::findOrCreate('user')]);
             if ($accountType === 'venue_owner') {
                 $user->ownerProfile()->create([
                     'business_name' => $request->business_name,
@@ -69,6 +69,11 @@ class RegisteredUserController extends Controller
 
         Auth::login($user);
 
-        return redirect(route($accountType === 'venue_owner' ? 'partner.dashboard' : 'dashboard', absolute: false));
+        if ($accountType === 'venue_owner') {
+            return redirect(route('dashboard', absolute: false))
+                ->with('status', __('Account created. Your venue owner application is pending administrator approval.'));
+        }
+
+        return redirect(route('dashboard', absolute: false));
     }
 }

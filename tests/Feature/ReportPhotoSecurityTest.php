@@ -228,6 +228,8 @@ class ReportPhotoSecurityTest extends TestCase
             'path' => 'photos/verified_photo.jpg',
             'thumbnail' => 'photos/verified_photo.jpg',
             'size_bytes' => 100,
+            'is_public' => true,
+            'published_at' => now(),
         ]);
 
         // Unauthenticated guest can view verified photo
