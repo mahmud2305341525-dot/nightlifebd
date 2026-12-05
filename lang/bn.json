@@ -1566,5 +1566,7 @@
     "You have not reserved any quick pickup tokens yet.": "আপনি এখনো কোনো কুইক পিকআপ টোকেন সংরক্ষণ করেননি।",
     "active tokens": "সক্রিয় টোকেন",
     "e.g. Bihari Kebab — Bangla QR": "যেমন: বিহারী কাবাব — বাংলা কিউআর",
-    "e.g. Less spicy, arriving in 10 min": "যেমন: ঝাল কম, ১০ মিনিটে আসছি"
+    "e.g. Less spicy, arriving in 10 min": "যেমন: ঝাল কম, ১০ মিনিটে আসছি",
+    "Browser GPS requires HTTPS or http://127.0.0.1:8000 / localhost. Click the map to set A.": "ব্রাউজার জিপিএসের জন্য HTTPS বা http://127.0.0.1:8000 / localhost প্রয়োজন। ম্যাপে ক্লিক করে A নির্ধারণ করুন।",
+    "GPS unavailable": "জিপিএস পাওয়া যায়নি"
 }

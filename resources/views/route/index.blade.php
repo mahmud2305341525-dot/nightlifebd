@@ -158,8 +158,8 @@
                 };
             }
 
-            function setA(lat, lng) { A = [lat, lng]; if (mA) map.removeLayer(mA); mA = L.marker(A, { icon: icon('#2563eb', 'A') }).addTo(map); document.getElementById('a-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = 'B'; hint.textContent = @json(__('Now set B (destination).')); }
-            function setB(lat, lng) { B = [lat, lng]; if (mB) map.removeLayer(mB); mB = L.marker(B, { icon: icon('#dc2626', 'B') }).addTo(map); document.getElementById('b-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = null; hint.textContent = @json(__('Press "Find safest route".')); }
+            function setA(lat, lng) { A = [lat, lng]; if (mA) map.removeLayer(mA); mA = L.marker(A, { icon: icon('#2563eb', 'A') }).addTo(map); map.setView(A, Math.max(map.getZoom(), 14)); document.getElementById('a-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = 'B'; hint.textContent = @json(__('Now set B (destination).')); }
+            function setB(lat, lng) { B = [lat, lng]; if (mB) map.removeLayer(mB); mB = L.marker(B, { icon: icon('#dc2626', 'B') }).addTo(map); if (!A) { map.setView(B, Math.max(map.getZoom(), 14)); } document.getElementById('b-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = null; hint.textContent = @json(__('Press "Find safest route".')); }
 
             map.on('click', async e => {
                 if (darkMode) {
@@ -175,13 +175,19 @@
             });
 
             document.getElementById('btn-a-map').onclick = () => { picking = 'A'; hint.textContent = @json(__('Click the map to place A.')); };
-            document.getElementById('btn-a-gps').onclick = () => {
+            document.getElementById('btn-a-gps').onclick = async () => {
+                if (!window.isSecureContext) {
+                    hint.textContent = @json(__('Browser GPS requires HTTPS or http://127.0.0.1:8000 / localhost. Click the map to set A.'));
+                    return;
+                }
                 hint.textContent = @json(__('Acquiring GPS…'));
-                navigator.geolocation.getCurrentPosition(
-                    p => setA(p.coords.latitude, p.coords.longitude),
-                    err => { hint.textContent = @json(__('GPS failed: ')) + err.message; },
-                    { enableHighAccuracy: true, timeout: 8000 }
-                );
+                try {
+                    const p = await NL.locate();
+                    setA(p.lat, p.lng);
+                } catch (err) {
+                    const reason = err && err.message ? ' (' + err.message + ')' : '';
+                    hint.textContent = @json(__('GPS unavailable')) + reason + ' — ' + @json(__('Click the map to place A.'));
+                }
             };
 
             const dmb = document.getElementById('dark-mode');
@@ -237,24 +243,17 @@
                     setA(parseFloat(prefill.from_lat), parseFloat(prefill.from_lng));
                     hint.textContent = @json(__('Your location and destination are ready. Computing safe routes…'));
                     document.getElementById('go').click();
-                } else if (navigator.geolocation) {
-                    navigator.geolocation.getCurrentPosition(
-                        p => {
-                            setA(p.coords.latitude, p.coords.longitude);
-                            hint.textContent = @json(__('Location locked! Computing safest routes…'));
-                            document.getElementById('go').click();
-                        },
-                        () => {
-                            // Fallback to Dhaka central coordinate so safe routes are directly computed & displayed!
-                            setA(23.7806, 90.4075);
-                            hint.textContent = @json(__('Auto-selected Dhaka starting point. Click map to customize.'));
-                            document.getElementById('go').click();
-                        },
-                        { enableHighAccuracy: true, timeout: 3500 }
-                    );
                 } else {
-                    setA(23.7806, 90.4075);
-                    document.getElementById('go').click();
+                    NL.locate().then(p => {
+                        setA(p.lat, p.lng);
+                        hint.textContent = @json(__('Location locked! Computing safest routes…'));
+                        document.getElementById('go').click();
+                    }).catch(() => {
+                        // Fallback to Dhaka central coordinate so safe routes are directly computed & displayed!
+                        setA(23.7806, 90.4075);
+                        hint.textContent = @json(__('Auto-selected Dhaka starting point. Click map to customize.'));
+                        document.getElementById('go').click();
+                    });
                 }
             }
 
