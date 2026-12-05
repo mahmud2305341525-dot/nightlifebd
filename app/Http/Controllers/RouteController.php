@@ -6,6 +6,7 @@ use App\Models\Event;
 use App\Services\GeocodingService;
 use App\Services\LiveEnvironmentService;
 use App\Services\LiveTrafficService;
+use App\Services\MrtScheduleService;
 use App\Services\RouteService;
 use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\Http;
 
 class RouteController extends Controller
 {
-    public function index(Request $request, LiveEnvironmentService $environment, LiveTrafficService $traffic)
+    public function index(Request $request, LiveEnvironmentService $environment, LiveTrafficService $traffic, MrtScheduleService $mrt)
     {
         $toLat = $request->input('to_lat', $request->input('dest_lat'));
         $toLng = $request->input('to_lng', $request->input('dest_lng'));
@@ -53,6 +54,7 @@ class RouteController extends Controller
             'bucket' => TimeBucket::current(),
             'event' => $event,
             'environment' => $environment->dhakaSnapshot(),
+            'mrt' => $mrt->status(),
             'trafficEnabled' => $traffic->isConfigured(),
         ]);
     }

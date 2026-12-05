@@ -8,6 +8,7 @@
                 </p>
             </div>
             <div class="flex items-center gap-2 text-xs">
+                <a href="{{ route('vendor.orders.index') }}" class="px-3 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950/50">{{ __('Pickup Queue') }} ({{ $kpis['active_queue'] }})</a>
                 <a href="{{ route('vendor.menu.index') }}" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('Manage Menu') }}</a>
                 <a href="{{ route('vendor.deals.index') }}" class="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-600 text-white font-semibold hover:opacity-90">{{ __('Flash Deals') }}</a>
             </div>
@@ -15,7 +16,7 @@
     @endslot
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="grid grid-cols-2 lg:grid-cols-6 gap-4">
             <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
                 <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('Shift Status') }}</div>
                 @if ($profile->isCurrentlyLive())
@@ -51,6 +52,20 @@
                 <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('Event Booths') }}</div>
                 <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ $kpis['approved_booths'] }}</div>
                 <div class="text-[11px] text-slate-500">{{ __('approved / paid') }}</div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+                <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('Pickup Queue') }}</div>
+                <div class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1">{{ $kpis['active_queue'] }}</div>
+                <div class="text-[11px] text-slate-500">{{ __('active tokens') }}</div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+                <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('Bangla QR') }}</div>
+                <div class="text-lg font-bold mt-1 {{ $profile->accepts_bangla_qr ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500' }}">
+                    {{ $profile->accepts_bangla_qr ? __('Enabled') : __('Off') }}
+                </div>
+                <a href="{{ route('vendor.profile.edit') }}" class="text-[11px] text-amber-700 dark:text-amber-400 hover:underline">{{ __('Configure QR') }} →</a>
             </div>
         </div>
 

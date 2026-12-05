@@ -55,6 +55,10 @@
                     <input type="checkbox" name="live" value="1" @checked(!empty($filters['live'])) class="rounded text-emerald-600">
                     <span>{{ __('Live Tonight Only') }}</span>
                 </label>
+                <label class="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input type="checkbox" name="bangla_qr" value="1" @checked(!empty($filters['bangla_qr'])) class="rounded text-indigo-600">
+                    <span>{{ __('Bangla QR / Cashless') }}</span>
+                </label>
                 <button type="submit" class="w-full py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold">{{ __('Filter Vendors') }}</button>
             </div>
         </form>
@@ -85,9 +89,14 @@
                             <p class="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">{{ $vendor->description }}</p>
                         @endif
 
-                        @if (!empty($vendor->safety_badges))
+                        @if ($vendor->accepts_bangla_qr || !empty($vendor->safety_badges))
                             <div class="flex flex-wrap gap-1.5">
-                                @foreach ($vendor->safety_badges as $b)
+                                @if ($vendor->accepts_bangla_qr)
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                        💳 {{ __('Bangla QR Accepted') }}
+                                    </span>
+                                @endif
+                                @foreach (($vendor->safety_badges ?? []) as $b)
                                     @if (isset($safetyBadges[$b]))
                                         <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                                             {{ __($safetyBadges[$b]) }}

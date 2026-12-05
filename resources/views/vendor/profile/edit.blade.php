@@ -9,7 +9,7 @@
     @endphp
 
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        <form method="POST" action="{{ route('vendor.profile.update') }}" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
+        <form method="POST" action="{{ route('vendor.profile.update') }}" enctype="multipart/form-data" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
             @csrf
             @method('PATCH')
             <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">{{ __('Stall & Operator Details') }}</h2>
@@ -57,6 +57,35 @@
                         <span>{{ __($badgeLabel) }}</span>
                     </label>
                 @endforeach
+            </div>
+
+            <div class="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3 text-xs">
+                <h3 class="font-bold text-sm text-slate-900 dark:text-slate-100">💳 {{ __('Bangla QR Digital Counter') }}</h3>
+                <label class="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <input type="checkbox" name="accepts_bangla_qr" value="1" @checked(old('accepts_bangla_qr', $profile->accepts_bangla_qr)) class="rounded text-emerald-600">
+                    <span>{{ __('Bangla QR Accepted') }}</span>
+                </label>
+
+                <div class="grid sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block font-semibold mb-1">{{ __('Bangla QR Merchant Label') }}</label>
+                        <input type="text" name="bangla_qr_merchant_label" value="{{ old('bangla_qr_merchant_label', $profile->bangla_qr_merchant_label) }}" placeholder="{{ __('e.g. Bihari Kebab — Bangla QR') }}" class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-xs">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">{{ __('Upload Bangla QR Image (JPG/PNG/WEBP, max 2 MB)') }}</label>
+                        <input type="file" name="bangla_qr_image" accept=".jpg,.jpeg,.png,.webp" class="block w-full text-xs text-slate-600 dark:text-slate-300">
+                    </div>
+                </div>
+
+                @if ($profile->bangla_qr_image_path)
+                    <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                        <img src="{{ asset('storage/'.$profile->bangla_qr_image_path) }}" alt="{{ __('Bangla QR') }}" class="w-16 h-16 object-contain rounded-lg bg-white border border-slate-200">
+                        <div class="text-xs text-slate-600 dark:text-slate-300">
+                            <div class="font-semibold">{{ __('Current QR Code Uploaded') }}</div>
+                            <div>{{ $profile->bangla_qr_merchant_label ?: $profile->stall_name }}</div>
+                        </div>
+                    </div>
+                @endif
             </div>
 
             <button type="submit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs">{{ __('Save Profile') }}</button>

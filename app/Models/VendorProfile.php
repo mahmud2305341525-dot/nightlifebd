@@ -63,6 +63,7 @@ class VendorProfile extends Model
     {
         return [
             'safety_badges' => 'array',
+            'accepts_bangla_qr' => 'boolean',
             'is_live' => 'boolean',
             'live_lat' => 'float',
             'live_lng' => 'float',
@@ -100,6 +101,11 @@ class VendorProfile extends Model
     public function booths(): HasMany
     {
         return $this->hasMany(EventVendorBooth::class);
+    }
+
+    public function pickupOrders(): HasMany
+    {
+        return $this->hasMany(VendorPickupOrder::class);
     }
 
     public function scopeApproved(Builder $query): Builder

@@ -78,6 +78,9 @@
             </div>
         @endif
 
+        {{-- Dhaka MRT Line 6 Last-Train Catcher --}}
+        @include('partials.mrt-catcher', ['mrt' => $mrt ?? null, 'showRouteCta' => true])
+
         {{-- Onboarding: Missing Emergency Contacts Welcome Card --}}
         @if ($contactCount === 0)
             <div class="rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/30 border-2 border-amber-300 dark:border-amber-700/80 p-5 shadow-sm space-y-3">

@@ -37,9 +37,14 @@
                 @if ($vendor->description)
                     <p class="text-sm text-slate-600 dark:text-slate-300">{{ $vendor->description }}</p>
                 @endif
-                @if (!empty($vendor->safety_badges))
+                @if ($vendor->accepts_bangla_qr || !empty($vendor->safety_badges))
                     <div class="flex flex-wrap gap-1.5 pt-1">
-                        @foreach ($vendor->safety_badges as $b)
+                        @if ($vendor->accepts_bangla_qr)
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                💳 {{ __('Bangla QR Accepted') }}
+                            </span>
+                        @endif
+                        @foreach (($vendor->safety_badges ?? []) as $b)
                             @if (isset($safetyBadges[$b]))
                                 <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                                     ✓ {{ __($safetyBadges[$b]) }}
@@ -129,6 +134,83 @@
                 </div>
             </section>
         </div>
+
+        {{-- Bangla QR Digital Counter & Quick Pickup Queue Reservation --}}
+        @php
+            $availableMenuItems = $vendor->menuItems->where('is_available', true);
+        @endphp
+        @if ($vendor->accepts_bangla_qr || ($vendor->isCurrentlyLive() && $availableMenuItems->isNotEmpty()))
+            <div class="grid lg:grid-cols-2 gap-6">
+                @if ($vendor->accepts_bangla_qr)
+                    <section class="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70 rounded-2xl p-5 shadow-sm flex items-center gap-4">
+                        @if ($vendor->bangla_qr_image_path)
+                            <img src="{{ asset('storage/'.$vendor->bangla_qr_image_path) }}" alt="{{ __('Bangla QR') }}" class="w-24 h-24 object-contain rounded-xl bg-white border border-slate-200 shrink-0 p-1">
+                        @else
+                            <div class="w-20 h-20 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-3xl shrink-0">💳</div>
+                        @endif
+                        <div class="space-y-1 text-xs">
+                            <span class="inline-block px-2 py-0.5 rounded-full font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300">{{ __('Bangla QR Accepted') }}</span>
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ $vendor->bangla_qr_merchant_label ?: $vendor->stall_name }}</h3>
+                            <p class="text-slate-500 dark:text-slate-400">{{ __('Scan or pay cashlessly via Bangla QR / MFS at the counter without carrying late-night cash.') }}</p>
+                        </div>
+                    </section>
+                @endif
+
+                @if ($vendor->isCurrentlyLive() && $availableMenuItems->isNotEmpty())
+                    <section class="bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/70 rounded-2xl p-5 shadow-sm space-y-3 {{ $vendor->accepts_bangla_qr ? '' : 'lg:col-span-2' }}">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h2 class="font-bold text-base text-slate-900 dark:text-slate-100">🧾 {{ __('Reserve Quick Pickup Token') }}</h2>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Pre-queue your order so it is prepared while you walk safely to the stall.') }}</p>
+                            </div>
+                            @if (auth()->check() && ! auth()->user()->hasRole('vendor'))
+                                <a href="{{ route('pickups.index') }}" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">{{ __('My Pickup Tokens') }} →</a>
+                            @endif
+                        </div>
+
+                        @if (auth()->check() && ! auth()->user()->hasRole('vendor'))
+                            <form method="POST" action="{{ route('vendors.pickup.store', $vendor) }}" class="space-y-3 text-xs">
+                                @csrf
+                                <div class="space-y-2 max-h-56 overflow-y-auto pr-1">
+                                    @foreach ($availableMenuItems as $item)
+                                        <div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800">
+                                            <div>
+                                                <div class="font-semibold text-slate-900 dark:text-slate-100">{{ $item->name }}</div>
+                                                <div class="text-slate-500">৳{{ number_format($item->price_bdt) }}</div>
+                                            </div>
+                                            <input type="number" name="items[{{ $item->id }}]" min="0" max="20" value="{{ old('items.'.$item->id, 0) }}"
+                                                   class="w-16 rounded-lg border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-xs text-center" aria-label="{{ $item->name }}">
+                                        </div>
+                                    @endforeach
+                                </div>
+
+                                <div class="grid sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block font-semibold mb-1">{{ __('Payment Method') }}</label>
+                                        <select name="payment_method" class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-xs">
+                                            <option value="pay_at_stall">{{ __('Pay at Stall') }}</option>
+                                            @if ($vendor->accepts_bangla_qr)
+                                                <option value="bangla_qr">{{ __('Bangla QR') }}</option>
+                                            @endif
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-semibold mb-1">{{ __('Pickup Note (optional)') }}</label>
+                                        <input type="text" name="notes" maxlength="200" value="{{ old('notes') }}" placeholder="{{ __('e.g. Less spicy, arriving in 10 min') }}" class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-xs">
+                                    </div>
+                                </div>
+
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold">
+                                    {{ __('Get Quick Pickup Token') }}
+                                </button>
+                            </form>
+                        @elseif (! auth()->check())
+                            <a href="{{ route('login') }}" class="inline-block text-xs font-semibold text-indigo-600 dark:text-indigo-400 underline">{{ __('Log in to reserve a pickup token') }}</a>
+                        @endif
+                    </section>
+                @endif
+            </div>
+        @endif
 
         {{-- Hygiene & Safety Reviews --}}
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-5">

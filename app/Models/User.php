@@ -74,6 +74,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(EventNotification::class);
     }
 
+    public function pickupOrders(): HasMany
+    {
+        return $this->hasMany(VendorPickupOrder::class);
+    }
+
     public function favoriteVenues(): BelongsToMany
     {
         return $this->belongsToMany(Venue::class, 'venue_favorites')->withPivot('created_at');

@@ -24,6 +24,8 @@
             </div>
         @endif
 
+        @include('partials.mrt-catcher', ['mrt' => $mrt ?? null, 'showRouteCta' => true])
+
         <div class="grid md:grid-cols-2 gap-4">
         <form method="POST" action="{{ route('planner.generate') }}" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3 text-sm h-fit">
             @csrf
