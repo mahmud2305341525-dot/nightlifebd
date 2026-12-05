@@ -39,17 +39,21 @@
         <a href="#main-content" class="skip-link">{{ __('Skip to main content') }}</a>
 
         @php
-            $vendorNav = [
-                ['vendor.dashboard', __('Dashboard'), 'vendor.dashboard'],
-                ['vendor.live', __('Live Shift'), 'vendor.live*'],
-                ['vendor.menu.index', __('Menu'), 'vendor.menu.*'],
-                ['vendor.deals.index', __('Flash Deals'), 'vendor.deals.*'],
-                ['vendor.events.index', __('Event Booths'), 'vendor.events.*'],
-                ['vendor.feedback', __('Feedback'), 'vendor.feedback'],
-                ['vendor.profile.edit', __('Profile/Password'), 'vendor.profile.*'],
-            ];
-            $navClass = fn ($active) => 'px-3 py-2 rounded-md text-sm font-medium transition '.($active ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800');
             $vendorProfile = auth()->user()?->vendorProfile;
+            $queueBadgeCount = $vendorProfile
+                ? \App\Models\VendorPickupOrder::where('vendor_profile_id', $vendorProfile->id)->whereIn('status', ['queued', 'preparing'])->count()
+                : 0;
+            $vendorNav = [
+                ['vendor.dashboard', __('Dashboard'), 'vendor.dashboard', null],
+                ['vendor.live', __('Live Shift'), 'vendor.live*', null],
+                ['vendor.orders.index', __('Pickup Queue'), 'vendor.orders.*', $queueBadgeCount],
+                ['vendor.menu.index', __('Menu'), 'vendor.menu.*', null],
+                ['vendor.deals.index', __('Flash Deals'), 'vendor.deals.*', null],
+                ['vendor.events.index', __('Event Booths'), 'vendor.events.*', null],
+                ['vendor.feedback', __('Feedback'), 'vendor.feedback', null],
+                ['vendor.profile.edit', __('Profile/Password'), 'vendor.profile.*', null],
+            ];
+            $navClass = fn ($active) => 'px-3 py-2 rounded-md text-sm font-medium transition inline-flex items-center gap-1.5 '.($active ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800');
         @endphp
 
         <div class="min-h-screen flex flex-col">
@@ -62,8 +66,13 @@
                                 <span>Night<span class="text-amber-600 dark:text-amber-400">Life</span>BD <span class="text-xs font-semibold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">{{ __('Vendor Portal') }}</span></span>
                             </a>
                             <div class="hidden xl:flex items-center gap-1">
-                                @foreach ($vendorNav as [$r, $label, $pattern])
-                                    <a href="{{ route($r) }}" class="{{ $navClass(request()->routeIs($pattern)) }}">{{ $label }}</a>
+                                @foreach ($vendorNav as [$r, $label, $pattern, $badge])
+                                    <a href="{{ route($r) }}" class="{{ $navClass(request()->routeIs($pattern)) }}">
+                                        <span>{{ $label }}</span>
+                                        @if ($badge !== null && $badge > 0)
+                                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white">{{ $badge }}</span>
+                                        @endif
+                                    </a>
                                 @endforeach
                             </div>
                         </div>
@@ -99,8 +108,13 @@
                 </div>
 
                 <div x-show="open" x-cloak class="xl:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 space-y-1">
-                    @foreach ($vendorNav as [$r, $label, $pattern])
-                        <a href="{{ route($r) }}" class="block {{ $navClass(request()->routeIs($pattern)) }}">{{ $label }}</a>
+                    @foreach ($vendorNav as [$r, $label, $pattern, $badge])
+                        <a href="{{ route($r) }}" class="flex items-center justify-between {{ $navClass(request()->routeIs($pattern)) }}">
+                            <span>{{ $label }}</span>
+                            @if ($badge !== null && $badge > 0)
+                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white">{{ $badge }}</span>
+                            @endif
+                        </a>
                     @endforeach
                     <div class="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2">

@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Event;
 use App\Models\NewsIncident;
 use App\Services\LiveEnvironmentService;
+use App\Services\MrtScheduleService;
 use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, LiveEnvironmentService $environment)
+    public function __invoke(Request $request, LiveEnvironmentService $environment, MrtScheduleService $mrt)
     {
         $user = $request->user();
         $bucket = TimeBucket::current();
@@ -40,6 +41,7 @@ class DashboardController extends Controller
             'cautionVenues' => $cautionVenues,
             'featuredEvents' => $featuredEvents,
             'liveEnvironment' => $environment->dhakaSnapshot(),
+            'mrt' => $mrt->status(),
             'newsAdvisories' => $newsAdvisories,
         ]);
     }

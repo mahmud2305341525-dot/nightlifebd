@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
 use App\Models\VendorDealClaim;
+use App\Models\VendorPickupOrder;
 use App\Models\VendorProfile;
 use App\Support\PublicCatalogCache;
 use Illuminate\Http\RedirectResponse;
@@ -24,6 +25,7 @@ class DashboardController extends Controller
             ->where('status', 'redeemed')
             ->count();
         $boothsApprovedOrPaid = $profile->booths()->whereIn('status', ['approved', 'paid'])->count();
+        $activeQueueCount = $profile->pickupOrders()->whereIn('status', VendorPickupOrder::ACTIVE_STATUSES)->count();
         $avgHygiene = $profile->averageHygieneRating();
         $avgSafety = $profile->averageSafetyRating();
         $reviewCount = $profile->reviews()->count();
@@ -41,6 +43,7 @@ class DashboardController extends Controller
                 'active_deals' => $activeDealsCount,
                 'redeemed_deals' => $redeemedDealsCount,
                 'approved_booths' => $boothsApprovedOrPaid,
+                'active_queue' => $activeQueueCount,
                 'avg_hygiene' => $avgHygiene,
                 'avg_safety' => $avgSafety,
                 'review_count' => $reviewCount,

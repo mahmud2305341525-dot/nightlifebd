@@ -26,6 +26,7 @@ use App\Http\Controllers\TimerController;
 use App\Http\Controllers\TripController;
 use App\Http\Controllers\Vendor;
 use App\Http\Controllers\VendorDirectoryController;
+use App\Http\Controllers\VendorPickupController;
 use App\Http\Controllers\VenueClaimController;
 use App\Http\Controllers\VenueController;
 use App\Http\Middleware\EnsureDemoMode;
@@ -51,6 +52,7 @@ Route::get('/vendors', [VendorDirectoryController::class, 'index'])->name('vendo
 Route::get('/vendors/{vendor}', [VendorDirectoryController::class, 'show'])->whereNumber('vendor')->name('vendors.show');
 Route::post('/vendors/{vendor}/reviews', [VendorDirectoryController::class, 'storeReview'])->middleware(['auth', 'not_banned', 'not_vendor'])->whereNumber('vendor')->name('vendors.reviews.store');
 Route::post('/vendors/deals/{deal}/claim', [VendorDirectoryController::class, 'claimDeal'])->middleware(['auth', 'not_banned', 'not_vendor', 'throttle:20,1'])->whereNumber('deal')->name('vendors.deals.claim');
+Route::post('/vendors/{vendor}/pickup', [VendorPickupController::class, 'store'])->middleware(['auth', 'verified', 'not_banned', 'not_vendor', 'throttle:20,1'])->whereNumber('vendor')->name('vendors.pickup.store');
 
 Route::get('/events', [EventController::class, 'index'])->name('events.index');
 Route::get('/events/{event:slug}', [EventController::class, 'show'])->name('events.show');
@@ -140,6 +142,12 @@ Route::middleware(['auth', 'not_banned', 'not_vendor'])->group(function () {
     Route::post('/events/bookings/{booking}/cancel', [EventBookingController::class, 'cancel'])->middleware('throttle:15,1')->name('events.bookings.cancel');
     Route::get('/notifications/events', [EventNotificationController::class, 'index'])->name('events.notifications');
     Route::get('/api/notifications/unread-count', [EventNotificationController::class, 'unreadCount'])->name('api.notifications.unread');
+
+    /* Quick Pickup Queue Tokens (regular user-only, verified) */
+    Route::middleware('verified')->group(function () {
+        Route::get('/my-pickups', [VendorPickupController::class, 'index'])->name('pickups.index');
+        Route::patch('/my-pickups/{order}/cancel', [VendorPickupController::class, 'cancel'])->whereNumber('order')->name('pickups.cancel');
+    });
 });
 
 /* ---------- street & pop-up vendor portal (isolated from consumer routes) ---------- */
@@ -159,6 +167,9 @@ Route::prefix('vendor')->name('vendor.')->group(function () {
         Route::get('/live', [Vendor\DashboardController::class, 'live'])->name('live');
         Route::post('/live/start', [Vendor\DashboardController::class, 'startLive'])->name('live.start');
         Route::post('/live/stop', [Vendor\DashboardController::class, 'stopLive'])->name('live.stop');
+
+        Route::get('/orders', [Vendor\PickupOrderController::class, 'index'])->name('orders.index');
+        Route::patch('/orders/{order}/status', [Vendor\PickupOrderController::class, 'updateStatus'])->whereNumber('order')->name('orders.status');
 
         Route::get('/menu', [Vendor\MenuController::class, 'index'])->name('menu.index');
         Route::post('/menu', [Vendor\MenuController::class, 'store'])->name('menu.store');

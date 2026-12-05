@@ -10,6 +10,7 @@
     ];
     $tools = [
         ['events.bookings.mine', __('My Event Passes')],
+        ['pickups.index', __('My Pickup Tokens')],
         ['reports.create', __('Report an incident / review')],
         ['reports.mine', __('My reports')],
         ['trips.index', __('Live trip & ride check-in')],

@@ -6,6 +6,7 @@ use App\Models\Event;
 use App\Models\User;
 use App\Models\VendorDeal;
 use App\Models\VendorMenuItem;
+use App\Models\VendorPickupOrder;
 use App\Models\VendorProfile;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -27,6 +28,8 @@ class VendorDemoSeeder extends Seeder
                 'service_area' => 'Mohammadpur',
                 'description' => 'Charcoal beef bihari kebab, luchi, and smoky boti served fresh near Town Hall.',
                 'safety_badges' => ['well_lit', 'women_friendly', 'mobile_payment'],
+                'accepts_bangla_qr' => true,
+                'bangla_qr_merchant_label' => 'Bihari Kebab — Bangla QR',
                 'live_lat' => 23.7662,
                 'live_lng' => 90.3589,
                 'live_area_label' => 'Mohammadpur Town Hall Corner',
@@ -51,6 +54,8 @@ class VendorDemoSeeder extends Seeder
                 'service_area' => 'Dhanmondi',
                 'description' => 'Clay-pot tandoori masala cha, Bun Maska, and warm evening lighting along Lake Road.',
                 'safety_badges' => ['well_lit', 'women_friendly', 'seating', 'mobile_payment'],
+                'accepts_bangla_qr' => true,
+                'bangla_qr_merchant_label' => 'Dhanmondi Tandoori Tea — Bangla QR',
                 'live_lat' => 23.7461,
                 'live_lng' => 90.3742,
                 'live_area_label' => 'Dhanmondi Lake Road 8/A',
@@ -123,6 +128,8 @@ class VendorDemoSeeder extends Seeder
                     'description' => $spec['description'],
                     'verification_status' => 'approved',
                     'safety_badges' => $spec['safety_badges'],
+                    'accepts_bangla_qr' => (bool) ($spec['accepts_bangla_qr'] ?? false),
+                    'bangla_qr_merchant_label' => $spec['bangla_qr_merchant_label'] ?? null,
                     'is_live' => true,
                     'live_lat' => $spec['live_lat'],
                     'live_lng' => $spec['live_lng'],
@@ -170,6 +177,47 @@ class VendorDemoSeeder extends Seeder
                 'vendor_booth_slots' => 12,
                 'vendor_booth_fee_bdt' => 1500,
             ]);
+        }
+
+        // Seed 1 sample active pickup token on vendor@nightlifebd.test for immediate demo visibility
+        $primaryVendor = User::where('email', 'vendor@nightlifebd.test')->first()?->vendorProfile;
+        if ($primaryVendor) {
+            $firstMenu = $primaryVendor->menuItems()->where('is_available', true)->first();
+            $sampleCustomer = User::where('email', 'user@test.com')->first()
+                ?? User::firstOrCreate(
+                    ['email' => 'customer@nightlifebd.test'],
+                    [
+                        'name' => 'Demo Night Diner',
+                        'password' => $passwordHash,
+                        'email_verified_at' => now(),
+                        'is_adult_confirmed' => true,
+                    ]
+                );
+            if (! $sampleCustomer->hasRole('user') && ! $sampleCustomer->hasRole('vendor')) {
+                $sampleCustomer->assignRole(Role::findOrCreate('user'));
+            }
+
+            if ($firstMenu) {
+                VendorPickupOrder::firstOrCreate(
+                    ['token_code' => 'PKP-1001'],
+                    [
+                        'vendor_profile_id' => $primaryVendor->id,
+                        'user_id' => $sampleCustomer->id,
+                        'items_json' => [[
+                            'item_id' => $firstMenu->id,
+                            'name' => $firstMenu->name,
+                            'price_bdt' => $firstMenu->price_bdt,
+                            'qty' => 2,
+                            'line_total_bdt' => $firstMenu->price_bdt * 2,
+                        ]],
+                        'total_bdt' => $firstMenu->price_bdt * 2,
+                        'payment_method' => 'bangla_qr',
+                        'status' => 'queued',
+                        'estimated_minutes' => 12,
+                        'notes' => 'Extra onion and green chutney',
+                    ]
+                );
+            }
         }
     }
 }

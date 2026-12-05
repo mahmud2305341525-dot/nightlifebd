@@ -31,6 +31,7 @@
                     <p class="mt-0.5">{{ $environment['advisory']['recommendation'] }}</p>
                 </div>
             @endif
+            @include('partials.mrt-catcher', ['mrt' => $mrt ?? null, 'showRouteCta' => false])
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3 text-sm">
                 @if(!empty($prefill['venue_name']))
                 <div class="-mt-1 mb-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-3 py-2 flex items-center gap-2">

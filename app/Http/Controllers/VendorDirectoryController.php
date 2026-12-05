@@ -15,7 +15,7 @@ class VendorDirectoryController extends Controller
 {
     public function index(Request $request): View
     {
-        $filters = $request->only(['q', 'live', 'vendor_type', 'area', 'max_budget', 'badge']);
+        $filters = $request->only(['q', 'live', 'bangla_qr', 'vendor_type', 'area', 'max_budget', 'badge']);
 
         $query = VendorProfile::query()
             ->approved()
@@ -27,6 +27,10 @@ class VendorDirectoryController extends Controller
 
         if (! empty($filters['live'])) {
             $query->currentlyLive();
+        }
+
+        if (! empty($filters['bangla_qr'])) {
+            $query->where('accepts_bangla_qr', true);
         }
 
         if (! empty($filters['vendor_type']) && array_key_exists($filters['vendor_type'], VendorProfile::VENDOR_TYPES)) {
