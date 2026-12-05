@@ -25,6 +25,14 @@ return [
         'key' => env('ORS_API_KEY'),
     ],
 
+    'google_places' => [
+        'key' => env('GOOGLE_PLACES_API_KEY'),
+    ],
+
+    'tomtom' => [
+        'key' => env('TOMTOM_API_KEY'),
+    ],
+
     'telegram' => [
         'token' => env('TELEGRAM_BOT_TOKEN'),
         'username' => env('TELEGRAM_BOT_USERNAME'),

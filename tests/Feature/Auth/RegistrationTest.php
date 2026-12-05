@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
@@ -14,6 +16,19 @@ class RegistrationTest extends TestCase
         $response = $this->get('/register');
 
         $response->assertStatus(200);
+        $response->assertSee('Password strength');
+        $response->assertSee('At least 8 characters');
+        $response->assertSee('Generate strong password');
+    }
+
+    public function test_registration_screen_renders_bengali_password_strength_translations(): void
+    {
+        $response = $this->withSession(['locale' => 'bn'])->get('/register');
+
+        $response->assertStatus(200);
+        $response->assertSee('পাসওয়ার্ডের শক্তি');
+        $response->assertSee('কমপক্ষে ৮টি অক্ষর');
+        $response->assertSee('শক্তিশালী পাসওয়ার্ড তৈরি করুন');
     }
 
     public function test_new_users_can_register(): void
@@ -21,11 +36,48 @@ class RegistrationTest extends TestCase
         $response = $this->post('/register', [
             'name' => 'Test User',
             'email' => 'test@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'password' => 'NightLife@2026!',
+            'password_confirmation' => 'NightLife@2026!',
         ]);
 
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function weakPasswordProvider(): array
+    {
+        return [
+            'too short' => ['Nl@1a', 'at least 8 characters'],
+            'missing uppercase' => ['nightlife@2026!', 'uppercase and one lowercase letter'],
+            'missing lowercase' => ['NIGHTLIFE@2026!', 'uppercase and one lowercase letter'],
+            'missing numbers' => ['NightLife@Pass!', 'at least one number'],
+            'missing symbols' => ['NightLife2026A', 'at least one symbol'],
+            'missing letters' => ['12345678!@#', 'at least one letter'],
+        ];
+    }
+
+    #[DataProvider('weakPasswordProvider')]
+    public function test_registration_rejects_weak_passwords_with_specific_messages(string $weakPassword, string $expectedErrorFragment): void
+    {
+        $response = $this->from('/register')->post('/register', [
+            'name' => 'Weak Password User',
+            'email' => 'weak@example.com',
+            'password' => $weakPassword,
+            'password_confirmation' => $weakPassword,
+        ]);
+
+        $response->assertRedirect('/register');
+        $response->assertSessionHasErrors('password');
+        $this->assertGuest();
+        $this->assertFalse(User::where('email', 'weak@example.com')->exists());
+
+        $errors = session('errors')->get('password');
+        $this->assertTrue(
+            collect($errors)->contains(fn (string $message) => str_contains($message, $expectedErrorFragment)),
+            'Expected validation error containing "'.$expectedErrorFragment.'", got: '.implode(' | ', $errors)
+        );
     }
 }

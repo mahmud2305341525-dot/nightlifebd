@@ -16,7 +16,7 @@
             </select>
             <select name="price" class="border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-md text-sm">
                 <option value="">{{ __('Price') }}</option>
-                @foreach ([1 => 'Budget', 2 => 'Mid', 3 => 'High'] as $k => $l)<option value="{{ $k }}" @selected(request('price') == $k)>{{ __($l) }}</option>@endforeach
+                @foreach (\App\Models\Venue::PRICE_TIERS as $k => $l)<option value="{{ $k }}" @selected(request('price') == $k)>{{ __($l) }}</option>@endforeach
             </select>
             <select name="badge" class="border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-md text-sm">
                 <option value="">{{ __('Safety') }}</option>
@@ -69,12 +69,24 @@
                         <div>
                             <div class="font-semibold text-slate-900 dark:text-slate-100">{{ $v->name }}</div>
                             <div class="text-sm text-slate-500 dark:text-slate-400">
-                                {{ ucfirst($v->category) }} · {{ $v->area }} · {{ str_repeat('৳', $v->price_tier) }}
+                                {{ ucfirst($v->category) }} · {{ $v->area }} · {{ str_repeat('৳', max(1, (int) ($v->price_tier ?? 2))) }}
+                                @if ($v->avg_cost_bdt)
+                                    · ~৳{{ number_format($v->avg_cost_bdt) }}
+                                @endif
                                 @php $vAvg = $v->avgRating(); $vRc = $v->reviewCount(); @endphp
                                 @if ($vAvg)
                                     · <span class="text-amber-500">★ {{ number_format($vAvg, 1) }}</span> <span class="text-slate-400 dark:text-slate-500">({{ $vRc }})</span>
+                                @elseif ($v->external_rating)
+                                    · <span class="text-amber-500">★ {{ number_format($v->external_rating, 1) }}</span> <span class="text-slate-400 dark:text-slate-500">({{ $v->external_rating_count ?? 0 }})</span>
                                 @endif
                             </div>
+                            @if ($v->opening_hours || $v->cuisine)
+                                <div class="text-xs text-slate-400 dark:text-slate-500 mt-0.5 truncate">
+                                    @if ($v->cuisine) 🍽️ {{ $v->cuisine }} @endif
+                                    @if ($v->cuisine && $v->opening_hours) · @endif
+                                    @if ($v->opening_hours) 🕐 {{ $v->opening_hours }} @endif
+                                </div>
+                            @endif
                         </div>
                         <div class="text-right shrink-0">
                             <x-badge :badge="$v->badgeFor($bucket)" />

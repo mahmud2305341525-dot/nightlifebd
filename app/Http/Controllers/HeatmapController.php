@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\DarkSpot;
+use App\Models\NewsIncident;
 use App\Models\Report;
+use App\Services\LiveTrafficService;
 use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
 use Illuminate\Http\Request;
@@ -12,9 +14,12 @@ use Illuminate\Support\Str;
 
 class HeatmapController extends Controller
 {
-    public function index()
+    public function index(LiveTrafficService $traffic)
     {
-        return view('heatmap.index', ['bucket' => TimeBucket::current()]);
+        return view('heatmap.index', [
+            'bucket' => TimeBucket::current(),
+            'trafficEnabled' => $traffic->isConfigured(),
+        ]);
     }
 
     /** [[lat, lng, intensity 0-1], ...] for Leaflet.heat */
@@ -99,12 +104,40 @@ class HeatmapController extends Controller
                 $points[] = [round($d->lat, 5), round($d->lng, 5), 0.5];
             });
 
+            $newsAdvisories = NewsIncident::active()
+                ->whereNotNull('lat')
+                ->whereNotNull('lng')
+                ->when(isset($bounds['north'], $bounds['south'], $bounds['east'], $bounds['west']), function ($query) use ($bounds) {
+                    $query->whereBetween('lat', [(float) $bounds['south'], (float) $bounds['north']])
+                        ->whereBetween('lng', [(float) $bounds['west'], (float) $bounds['east']]);
+                })
+                ->latest('published_at')
+                ->limit(50)
+                ->get(['id', 'title', 'summary', 'category', 'severity', 'area_name', 'source_name', 'source_url', 'published_at', 'lat', 'lng'])
+                ->map(fn (NewsIncident $n) => [
+                    'id' => $n->id,
+                    'title' => $n->title,
+                    'summary' => Str::limit((string) $n->summary, 160),
+                    'category' => $n->category,
+                    'category_label' => NewsIncident::categoryLabel($n->category),
+                    'severity' => $n->severity,
+                    'area_name' => $n->area_name,
+                    'source_name' => $n->source_name,
+                    'source_url' => $n->source_url,
+                    'published_human' => $n->published_at?->diffForHumans() ?? '',
+                    'lat' => round((float) $n->lat, 5),
+                    'lng' => round((float) $n->lng, 5),
+                ])
+                ->values()
+                ->all();
+
             return [
                 'bucket' => $bucket,
                 'hour' => $hour,
                 'points' => $points,
                 'incidents' => $incidents,
                 'dark_spots' => $darkSpots,
+                'news_advisories' => $newsAdvisories,
             ];
         });
 

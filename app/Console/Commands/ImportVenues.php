@@ -4,12 +4,13 @@ namespace App\Console\Commands;
 
 use App\Models\Venue;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 
 class ImportVenues extends Command
 {
-    protected $signature = 'venues:import {--area= : Area name for display and filtering} {--dry-run : Fetch and report rows without saving}';
+    protected $signature = 'venues:import {--area= : Area name for display and filtering} {--dry-run : Fetch and report rows without saving} {--transit : Also import Dhaka Metro Rail and transit hubs into safe havens}';
 
     protected $description = 'Import Dhaka public venues from OpenStreetMap via Overpass';
 
@@ -30,7 +31,11 @@ Q;
 
         $this->info('Querying Overpass; source attribution: © OpenStreetMap contributors.');
         $response = Http::timeout(90)
-            ->retry([1000, 3000])
+            ->retry([1000, 3000], throw: false)
+            ->withHeaders([
+                'User-Agent' => 'NightLifeBD/1.0 (Dhaka Safety App)',
+                'Accept' => 'application/json',
+            ])
             ->asForm()
             ->post('https://overpass-api.de/api/interpreter', ['data' => $query]);
 
@@ -73,6 +78,11 @@ Q;
             $sourceId = ($element['type'] ?? 'node').'/'.($element['id'] ?? uniqid());
             $sourceUrl = 'https://www.openstreetmap.org/'.($element['type'] ?? 'node').'/'.($element['id'] ?? '');
             $description = trim((string) ($tags['description:en'] ?? $tags['description'] ?? ''));
+            $openingHours = trim((string) ($tags['opening_hours'] ?? ''));
+            $phone = trim((string) ($tags['phone'] ?? $tags['contact:phone'] ?? ''));
+            $website = trim((string) ($tags['website'] ?? $tags['contact:website'] ?? ''));
+            $cuisine = trim((string) ($tags['cuisine'] ?? ''));
+            $priceTier = $this->inferPriceTier($tags, $category);
 
             if ($this->option('dry-run')) {
                 $this->line("{$sourceId} | {$name} | {$category} | {$areaName}");
@@ -87,11 +97,15 @@ Q;
                     'name' => mb_substr($name, 0, 100),
                     'category' => $category,
                     'area' => mb_substr($areaName, 0, 60),
-                    'price_tier' => 2,
+                    'price_tier' => $priceTier,
                     'lat' => round((float) $lat, 7),
                     'lng' => round((float) $lng, 7),
                     'opens_at' => null,
                     'closes_at' => null,
+                    'opening_hours' => $openingHours !== '' ? mb_substr($openingHours, 0, 160) : null,
+                    'phone' => $phone !== '' ? mb_substr($phone, 0, 40) : null,
+                    'website' => ($website !== '' && str_starts_with($website, 'http')) ? mb_substr($website, 0, 255) : null,
+                    'cuisine' => $cuisine !== '' ? mb_substr(str_replace(';', ', ', $cuisine), 0, 160) : null,
                     'is_restricted' => $category === 'lounge',
                     'has_cctv' => null,
                     'has_guard' => null,
@@ -100,6 +114,7 @@ Q;
                     'verification_level' => 'unverified',
                     'source_url' => $sourceUrl,
                     'imported_at' => now(),
+                    'external_source_synced_at' => now(),
                     'description' => mb_substr($description, 0, 1000),
                     'vibe_tags' => $this->deriveVibeTags($tags),
                 ]
@@ -107,9 +122,42 @@ Q;
             $imported++;
         }
 
+        if (! $this->option('dry-run')) {
+            Cache::put('nightlife:sync:osm_venues_at', now()->toIso8601String(), now()->addDays(30));
+        }
+
         $this->info(($this->option('dry-run') ? 'Would import' : 'Imported')." {$imported} OSM venues.");
 
+        if ($this->option('transit')) {
+            $this->call('transit:import', ['--dry-run' => (bool) $this->option('dry-run')]);
+        }
+
         return self::SUCCESS;
+    }
+
+    private function inferPriceTier(array $tags, string $category): int
+    {
+        $raw = mb_strtolower((string) ($tags['price_range'] ?? $tags['charge'] ?? ''));
+        if ($raw !== '') {
+            if (preg_match('/^(?:\$|৳){4}/u', $raw) || str_contains($raw, 'luxury')) {
+                return 4;
+            }
+            if (preg_match('/^(?:\$|৳){3}/u', $raw) || str_contains($raw, 'expensive')) {
+                return 3;
+            }
+            if (preg_match('/^(?:\$|৳){1}$/u', $raw) || str_contains($raw, 'cheap') || str_contains($raw, 'budget')) {
+                return 1;
+            }
+        }
+
+        if (($tags['amenity'] ?? '') === 'fast_food') {
+            return 1;
+        }
+        if ($category === 'lounge') {
+            return 3;
+        }
+
+        return 2;
     }
 
     private function deriveVibeTags(array $tags): string

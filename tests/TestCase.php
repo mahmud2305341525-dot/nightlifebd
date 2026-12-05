@@ -14,7 +14,16 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
         $this->withoutVite(); // no `npm run build` needed to run the tests
         // keep tests offline and deterministic even if your .env contains real keys
-        config(['services.gemini.key' => null, 'services.ors.key' => null, 'services.telegram.token' => null]);
+        config([
+            'services.gemini.key' => null,
+            'services.ors.key' => null,
+            'services.telegram.token' => null,
+            'services.google_places.key' => null,
+            'services.tomtom.key' => null,
+            'nightlife.live_environment_enabled' => false,
+            'nightlife.live_traffic_enabled' => false,
+            'nightlife.live_news_enabled' => false,
+        ]);
     }
 
     protected function userWithRole(string $role = 'user', array $attrs = []): User

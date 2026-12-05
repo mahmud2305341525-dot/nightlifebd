@@ -25,6 +25,12 @@
 
     <div class="max-w-7xl mx-auto p-4 grid lg:grid-cols-3 gap-4">
         <div class="space-y-3">
+            @if (!empty($environment) && ($environment['available'] ?? false) && in_array($environment['advisory']['level'] ?? '', ['rain', 'rain_watch', 'visibility', 'aqi'], true))
+                <div class="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200">
+                    <div class="font-bold">🌦️ {{ $environment['advisory']['label'] }}</div>
+                    <p class="mt-0.5">{{ $environment['advisory']['recommendation'] }}</p>
+                </div>
+            @endif
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3 text-sm">
                 @if(!empty($prefill['venue_name']))
                 <div class="-mt-1 mb-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-3 py-2 flex items-center gap-2">
@@ -90,7 +96,15 @@
 
             <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Routing providers are advisory only. Production uses the configured provider and does not silently replace walking routes with driving geometry. Map data © OpenStreetMap contributors.') }}</p>
         </div>
-        <div class="lg:col-span-2">
+        <div class="lg:col-span-2 space-y-2">
+            @if (!empty($trafficEnabled))
+                <div class="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs">
+                    <span class="text-slate-600 dark:text-slate-300">🚦 {{ __('Live Traffic Flow Overlay (TomTom)') }}</span>
+                    <button type="button" id="toggle-traffic" class="px-3 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition">
+                        {{ __('Live Traffic') }}: {{ __('Off') }}
+                    </button>
+                </div>
+            @endif
             <div id="map" style="height:620px" class="rounded-xl border border-slate-300 dark:border-slate-700 z-0"></div>
         </div>
     </div>
@@ -100,7 +114,26 @@
             const prefill = @json($prefill);
             const map = NL.map('map');
             let A = null, B = null, mA = null, mB = null, picking = 'A', darkMode = false, travelMode = 'driving';
-            let layers = [], routeData = null, routeLayers = {};
+            let layers = [], routeData = null, routeLayers = {}, trafficLayer = null, trafficOn = false;
+
+            const trafficBtn = document.getElementById('toggle-traffic');
+            if (trafficBtn) {
+                trafficBtn.onclick = () => {
+                    trafficOn = !trafficOn;
+                    if (trafficOn) {
+                        if (!trafficLayer) {
+                            trafficLayer = L.tileLayer('/api/traffic/tiles/{z}/{x}/{y}.png', { opacity: 0.75, maxZoom: 19 });
+                        }
+                        trafficLayer.addTo(map);
+                        trafficBtn.textContent = @json(__('Live Traffic')) + ': ' + @json(__('On'));
+                        trafficBtn.classList.add('border-indigo-500', 'text-indigo-700', 'dark:text-indigo-300');
+                    } else {
+                        if (trafficLayer) map.removeLayer(trafficLayer);
+                        trafficBtn.textContent = @json(__('Live Traffic')) + ': ' + @json(__('Off'));
+                        trafficBtn.classList.remove('border-indigo-500', 'text-indigo-700', 'dark:text-indigo-300');
+                    }
+                };
+            }
             const hint = document.getElementById('hint');
             const icon = (c, t) => L.divIcon({ className: '', html: `<div style="background:${c};color:#fff;width:26px;height:26px;border-radius:50%;text-align:center;line-height:26px;font-weight:700;border:2px solid #fff;box-shadow:0 1px 4px #0006">${t}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
 
@@ -305,6 +338,20 @@
                 }
 
                 cardsHTML += `</div>`;
+
+                if (d.environment && d.environment.available && ['rain', 'rain_watch', 'visibility', 'aqi'].includes(d.environment.advisory?.level)) {
+                    cardsHTML += `<div class="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200">
+                        <div class="font-bold">🌦️ ${NL.esc(d.environment.advisory.label)}</div>
+                        <p class="mt-0.5">${NL.esc(d.environment.advisory.recommendation)}</p>
+                    </div>`;
+                }
+
+                if (d.traffic && Array.isArray(d.traffic.warnings) && d.traffic.warnings.length > 0) {
+                    cardsHTML += `<div class="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-900 dark:text-rose-200 space-y-1">
+                        <div class="font-bold">🚦 ${@json(__('Live Traffic Alerts'))}</div>
+                        ${d.traffic.warnings.map(w => `<div>• ${NL.esc(w)}</div>`).join('')}
+                    </div>`;
+                }
 
                 cardsHTML += buildCard('fastest', t.fastest, '#64748b', '⚡');
                 cardsHTML += buildCard('safest', t.safest, '#16a34a', '🛡️');

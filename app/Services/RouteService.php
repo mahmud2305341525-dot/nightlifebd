@@ -32,6 +32,18 @@ class RouteService
 
     public const MIN_COORDINATE_DISTANCE = 20.0; // metres
 
+    private LiveEnvironmentService $environment;
+
+    private LiveTrafficService $traffic;
+
+    public function __construct(
+        ?LiveEnvironmentService $environment = null,
+        ?LiveTrafficService $traffic = null,
+    ) {
+        $this->environment = $environment ?? app(LiveEnvironmentService::class);
+        $this->traffic = $traffic ?? app(LiveTrafficService::class);
+    }
+
     /**
      * @return array{
      *     routes: array,
@@ -47,6 +59,8 @@ class RouteService
      *         unverified_alerts: int,
      *         disclaimer: string
      *     },
+     *     environment: array,
+     *     traffic: array{adjusted: bool, warnings: list<string>},
      *     source: string
      * }
      *
@@ -73,15 +87,28 @@ class RouteService
         $freshness = $this->evaluateFreshness($data['recent_incidents'], $data['stale_incidents']);
 
         $routes = [];
+        $trafficAdjustedAny = false;
+        $trafficWarnings = [];
+
         foreach ($raw as $i => $r) {
             $score = $this->scoreRoute($r['coords'], $data['incidents'], $data['dark_spots'], $data['havens']);
             $km = max(0.05, $r['distance'] / 1000);
             $riskPerKm = round(max(0, $score['risk']) / $km, 2);
 
+            $durationS = (int) round($r['duration']);
+            if ($mode === 'driving') {
+                $trafficData = $this->traffic->adjustRouteDuration((float) $r['distance'], $durationS, $r['coords']);
+                $durationS = $trafficData['duration_s'];
+                $trafficAdjustedAny = $trafficAdjustedAny || $trafficData['traffic_adjusted'];
+                foreach ($trafficData['warnings'] as $warning) {
+                    $trafficWarnings[] = $warning;
+                }
+            }
+
             $routes[] = [
                 'id' => $i,
                 'distance_m' => (int) round($r['distance']),
-                'duration_s' => (int) round($r['duration']),
+                'duration_s' => $durationS,
                 'risk' => round($score['risk'], 2),
                 'risk_per_km' => $riskPerKm,
                 'incidents' => count($score['incident_ids']),
@@ -103,6 +130,8 @@ class RouteService
         }
         unset($rt);
 
+        $env = $this->environment->dhakaSnapshot(($fromLat + $toLat) / 2, ($fromLng + $toLng) / 2);
+
         return [
             'mode' => $mode,
             'routes' => $routes,
@@ -118,7 +147,12 @@ class RouteService
                 'unverified_alerts' => $data['unverified_count'] ?? 0,
                 'disclaimer' => __('Advisory only. No route can be guaranteed safe. Unreported corridors may have unknown risks.'),
             ],
-            'source' => $source,
+            'environment' => $env,
+            'traffic' => [
+                'adjusted' => $trafficAdjustedAny,
+                'warnings' => array_values(array_unique(array_slice($trafficWarnings, 0, 4))),
+            ],
+            'source' => $trafficAdjustedAny ? $source.' + TomTom Live Traffic' : $source,
         ];
     }
 
