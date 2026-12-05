@@ -94,9 +94,19 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(VenueOwnerProfile::class);
     }
 
+    public function vendorProfile(): HasOne
+    {
+        return $this->hasOne(VendorProfile::class);
+    }
+
     public function isVenueOwner(): bool
     {
         return $this->hasRole('venue_partner');
+    }
+
+    public function isVendor(): bool
+    {
+        return $this->hasRole('vendor');
     }
 
     /** Reporter trust = (verified + 1) / (verified + rejected + 2). A new user starts at 0.5. Bounded between 0.10 and 0.90. */

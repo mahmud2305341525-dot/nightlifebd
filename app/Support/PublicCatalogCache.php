@@ -152,10 +152,15 @@ final class PublicCatalogCache
         return (string) Cache::rememberForever(self::HEATMAP_VERSION_KEY, fn () => '1');
     }
 
+    public static function forgetHeatmap(): void
+    {
+        Cache::put(self::HEATMAP_VERSION_KEY, (string) ((int) Cache::get(self::HEATMAP_VERSION_KEY, 1) + 1), now()->addDay());
+    }
+
     public static function forgetReports(): void
     {
         Cache::forget(self::WELCOME_STATS_KEY);
-        Cache::put(self::HEATMAP_VERSION_KEY, (string) ((int) Cache::get(self::HEATMAP_VERSION_KEY, 1) + 1), now()->addDay());
+        self::forgetHeatmap();
         foreach (TimeBucket::ALL as $bucket) {
             Cache::forget(self::cautionKey($bucket));
         }

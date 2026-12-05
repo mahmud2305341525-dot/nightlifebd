@@ -1,6 +1,7 @@
 @php
     $main = [
         ['venues.index', __('Explore'), 'venues.*'],
+        ['vendors.index', __('Street Vendors'), 'vendors.*'],
         ['events.index', __('Events'), 'events.*'],
         ['route.index', __('Safe Route'), 'route.*'],
         ['heatmap.index', __('Heatmap'), 'heatmap.*'],
@@ -94,6 +95,7 @@
                                     <x-dropdown-link :href="route('admin.flags.index')">{{ __('Abuse & Flags') }}</x-dropdown-link>
                                     <x-dropdown-link :href="route('admin.venues')">{{ __('Approve venues') }}</x-dropdown-link>
                                     <x-dropdown-link :href="route('admin.owners.index')">{{ __('Venue owners') }}</x-dropdown-link>
+                                    <x-dropdown-link :href="route('admin.vendors.index')">{{ __('Street vendors') }}</x-dropdown-link>
                                     <x-dropdown-link :href="route('admin.venue-claims.index')">{{ __('Venue claims') }}</x-dropdown-link>
                                     <x-dropdown-link :href="route('admin.takedowns.index')">{{ __('Takedown requests') }}</x-dropdown-link>
                                     <x-dropdown-link :href="route('admin.appeals.index')">{{ __('Report appeals') }}</x-dropdown-link>
@@ -163,6 +165,7 @@
                 <a href="{{ route('admin.flags.index') }}" class="block {{ $linkClass(false) }}">{{ __('Abuse & Flags') }}</a>
                 <a href="{{ route('admin.venues') }}" class="block {{ $linkClass(false) }}">{{ __('Approve venues') }}</a>
                 <a href="{{ route('admin.owners.index') }}" class="block {{ $linkClass(false) }}">{{ __('Venue owners') }}</a>
+                <a href="{{ route('admin.vendors.index') }}" class="block {{ $linkClass(false) }}">{{ __('Street vendors') }}</a>
                 <a href="{{ route('admin.venue-claims.index') }}" class="block {{ $linkClass(false) }}">{{ __('Venue claims') }}</a>
                 <a href="{{ route('admin.takedowns.index') }}" class="block {{ $linkClass(false) }}">{{ __('Takedown requests') }}</a>
                 <a href="{{ route('admin.appeals.index') }}" class="block {{ $linkClass(false) }}">{{ __('Report appeals') }}</a>

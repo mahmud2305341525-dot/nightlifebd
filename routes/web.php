@@ -24,6 +24,8 @@ use App\Http\Controllers\SafetyController;
 use App\Http\Controllers\TakedownRequestController;
 use App\Http\Controllers\TimerController;
 use App\Http\Controllers\TripController;
+use App\Http\Controllers\Vendor;
+use App\Http\Controllers\VendorDirectoryController;
 use App\Http\Controllers\VenueClaimController;
 use App\Http\Controllers\VenueController;
 use App\Http\Middleware\EnsureDemoMode;
@@ -43,14 +45,21 @@ Route::post('/webhooks/payments/mock', [EventBookingController::class, 'mockWebh
 
 Route::get('/venues', [VenueController::class, 'index'])->name('venues.index');
 Route::get('/venues/{venue}', [VenueController::class, 'show'])->whereNumber('venue')->name('venues.show');
-Route::post('/venues/{venue}/claim', [VenueClaimController::class, 'store'])->middleware(['auth', 'not_banned'])->whereNumber('venue')->name('venues.claim');
+Route::post('/venues/{venue}/claim', [VenueClaimController::class, 'store'])->middleware(['auth', 'not_banned', 'not_vendor'])->whereNumber('venue')->name('venues.claim');
+
+Route::get('/vendors', [VendorDirectoryController::class, 'index'])->name('vendors.index');
+Route::get('/vendors/{vendor}', [VendorDirectoryController::class, 'show'])->whereNumber('vendor')->name('vendors.show');
+Route::post('/vendors/{vendor}/reviews', [VendorDirectoryController::class, 'storeReview'])->middleware(['auth', 'not_banned', 'not_vendor'])->whereNumber('vendor')->name('vendors.reviews.store');
+Route::post('/vendors/deals/{deal}/claim', [VendorDirectoryController::class, 'claimDeal'])->middleware(['auth', 'not_banned', 'not_vendor', 'throttle:20,1'])->whereNumber('deal')->name('vendors.deals.claim');
 
 Route::get('/events', [EventController::class, 'index'])->name('events.index');
 Route::get('/events/{event:slug}', [EventController::class, 'show'])->name('events.show');
 
-Route::get('/route', [RouteController::class, 'index'])->name('route.index');
-Route::post('/route/compute', [RouteController::class, 'compute'])->middleware('throttle:20,1')->name('route.compute');
-Route::post('/route/geocode-assist', [RouteController::class, 'geocodeAssist'])->middleware('throttle:10,1')->name('route.geocode');
+Route::middleware('not_vendor')->group(function () {
+    Route::get('/route', [RouteController::class, 'index'])->name('route.index');
+    Route::post('/route/compute', [RouteController::class, 'compute'])->middleware('throttle:20,1')->name('route.compute');
+    Route::post('/route/geocode-assist', [RouteController::class, 'geocodeAssist'])->middleware('throttle:10,1')->name('route.geocode');
+});
 Route::get('/api/traffic/tiles/{z}/{x}/{y}.png', [RouteController::class, 'trafficTile'])
     ->whereNumber(['z', 'x', 'y'])
     ->middleware('throttle:120,1')
@@ -60,11 +69,14 @@ Route::get('/heatmap', [HeatmapController::class, 'index'])->name('heatmap.index
 Route::get('/api/heat', [HeatmapController::class, 'data'])->middleware('throttle:60,1')->name('api.heat');
 Route::get('/api/feed', [HeatmapController::class, 'feed'])->middleware('throttle:60,1')->name('api.feed');
 
-Route::get('/near-me', [SafetyController::class, 'nearMe'])->name('near-me');
-Route::get('/api/nearest', [SafetyController::class, 'nearest'])->middleware('throttle:60,1')->name('api.nearest');
+Route::middleware('not_vendor')->group(function () {
+    Route::get('/near-me', [SafetyController::class, 'nearMe'])->name('near-me');
+    Route::get('/api/nearest', [SafetyController::class, 'nearest'])->middleware('throttle:60,1')->name('api.nearest');
+    Route::get('/api/nearest-vendors', [SafetyController::class, 'nearestVendors'])->middleware('throttle:60,1')->name('api.nearest-vendors');
 
-Route::get('/planner', [PlannerController::class, 'index'])->name('planner.index');
-Route::post('/planner', [PlannerController::class, 'generate'])->middleware('throttle:10,1')->name('planner.generate');
+    Route::get('/planner', [PlannerController::class, 'index'])->name('planner.index');
+    Route::post('/planner', [PlannerController::class, 'generate'])->middleware('throttle:10,1')->name('planner.generate');
+});
 
 // secure incident photo delivery endpoint
 Route::get('/reports/photos/{photo}/{variant?}', [ReportPhotoController::class, 'show'])
@@ -76,8 +88,8 @@ Route::get('/track/{trip:token}', [TripController::class, 'track'])->middleware(
 Route::post('/track/{trip:token}/pin', [TripController::class, 'verifyPin'])->middleware('throttle:trip-pin')->name('track.pin');
 Route::get('/track/{trip:token}/data', [TripController::class, 'trackData'])->middleware('throttle:60,1')->name('track.data');
 
-/* ---------- signed-in users ---------- */
-Route::middleware(['auth', 'not_banned'])->group(function () {
+/* ---------- signed-in regular users (isolated from vendor role) ---------- */
+Route::middleware(['auth', 'not_banned', 'not_vendor'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->middleware('verified')->name('dashboard');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -130,6 +142,48 @@ Route::middleware(['auth', 'not_banned'])->group(function () {
     Route::get('/api/notifications/unread-count', [EventNotificationController::class, 'unreadCount'])->name('api.notifications.unread');
 });
 
+/* ---------- street & pop-up vendor portal (isolated from consumer routes) ---------- */
+Route::prefix('vendor')->name('vendor.')->group(function () {
+    Route::middleware('guest')->group(function () {
+        Route::get('/register', [Vendor\VendorAuthController::class, 'showRegister'])->name('register');
+        Route::post('/register', [Vendor\VendorAuthController::class, 'register'])->middleware('turnstile')->name('register.store');
+        Route::get('/login', [Vendor\VendorAuthController::class, 'showLogin'])->name('login');
+        Route::post('/login', [Vendor\VendorAuthController::class, 'login'])->name('login.store');
+    });
+
+    Route::post('/logout', [Vendor\VendorAuthController::class, 'logout'])->middleware('auth')->name('logout');
+    Route::get('/status', [Vendor\VendorAuthController::class, 'status'])->middleware(['auth', 'not_banned', 'role:vendor'])->name('status');
+
+    Route::middleware(['auth', 'not_banned', 'role:vendor', 'vendor_approved', 'verified'])->group(function () {
+        Route::get('/dashboard', [Vendor\DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/live', [Vendor\DashboardController::class, 'live'])->name('live');
+        Route::post('/live/start', [Vendor\DashboardController::class, 'startLive'])->name('live.start');
+        Route::post('/live/stop', [Vendor\DashboardController::class, 'stopLive'])->name('live.stop');
+
+        Route::get('/menu', [Vendor\MenuController::class, 'index'])->name('menu.index');
+        Route::post('/menu', [Vendor\MenuController::class, 'store'])->name('menu.store');
+        Route::put('/menu/{item}', [Vendor\MenuController::class, 'update'])->whereNumber('item')->name('menu.update');
+        Route::patch('/menu/{item}/toggle', [Vendor\MenuController::class, 'toggle'])->whereNumber('item')->name('menu.toggle');
+        Route::delete('/menu/{item}', [Vendor\MenuController::class, 'destroy'])->whereNumber('item')->name('menu.destroy');
+
+        Route::get('/deals', [Vendor\DealController::class, 'index'])->name('deals.index');
+        Route::post('/deals', [Vendor\DealController::class, 'store'])->name('deals.store');
+        Route::patch('/deals/{deal}/toggle', [Vendor\DealController::class, 'toggle'])->whereNumber('deal')->name('deals.toggle');
+        Route::post('/deals/redeem', [Vendor\DealController::class, 'redeem'])->name('deals.redeem');
+
+        Route::get('/events', [Vendor\EventBoothController::class, 'index'])->name('events.index');
+        Route::post('/events/{event}/apply', [Vendor\EventBoothController::class, 'apply'])->whereNumber('event')->name('events.apply');
+        Route::post('/booths/{booth}/pay', [Vendor\EventBoothController::class, 'pay'])->whereNumber('booth')->name('booths.pay');
+        Route::get('/booths/{booth}/pass', [Vendor\EventBoothController::class, 'pass'])->whereNumber('booth')->name('booths.pass');
+
+        Route::get('/feedback', [Vendor\DashboardController::class, 'feedback'])->name('feedback');
+
+        Route::get('/profile', [Vendor\ProfileController::class, 'edit'])->name('profile.edit');
+        Route::patch('/profile', [Vendor\ProfileController::class, 'updateProfile'])->name('profile.update');
+        Route::put('/profile/password', [Vendor\ProfileController::class, 'updatePassword'])->name('password.update');
+    });
+});
+
 /* ---------- venue partners ---------- */
 Route::middleware(['auth', 'not_banned', 'verified', 'partner_approved', 'role:venue_partner|super_admin'])->prefix('partner')->name('partner.')->group(function () {
     Route::get('/dashboard', [Partner\DashboardController::class, 'index'])->name('dashboard');
@@ -167,6 +221,13 @@ Route::middleware(['auth', 'not_banned', 'role:safety_admin|super_admin'])->pref
     Route::post('/owners/{user}/approve', [Admin\OwnerManagementController::class, 'approve'])->name('owners.approve');
     Route::post('/owners/{user}/reject', [Admin\OwnerManagementController::class, 'reject'])->name('owners.reject');
     Route::post('/owners/{user}/suspend', [Admin\OwnerManagementController::class, 'suspend'])->name('owners.suspend');
+
+    Route::get('/vendors', [Admin\VendorModerationController::class, 'index'])->name('vendors.index');
+    Route::post('/vendors/{vendor}/approve', [Admin\VendorModerationController::class, 'approve'])->whereNumber('vendor')->name('vendors.approve');
+    Route::post('/vendors/{vendor}/reject', [Admin\VendorModerationController::class, 'reject'])->whereNumber('vendor')->name('vendors.reject');
+    Route::post('/vendors/{vendor}/suspend', [Admin\VendorModerationController::class, 'suspend'])->whereNumber('vendor')->name('vendors.suspend');
+    Route::post('/vendors/booths/{booth}/approve', [Admin\VendorModerationController::class, 'approveBooth'])->whereNumber('booth')->name('vendors.booths.approve');
+    Route::post('/vendors/booths/{booth}/reject', [Admin\VendorModerationController::class, 'rejectBooth'])->whereNumber('booth')->name('vendors.booths.reject');
     Route::get('/takedowns', [Admin\TakedownModerationController::class, 'index'])->name('takedowns.index');
     Route::post('/takedowns/{requestRecord}/accept', [Admin\TakedownModerationController::class, 'accept'])->name('takedowns.accept');
     Route::post('/takedowns/{requestRecord}/reject', [Admin\TakedownModerationController::class, 'reject'])->name('takedowns.reject');
@@ -205,6 +266,7 @@ Route::middleware(['auth', 'not_banned', 'role:safety_admin|super_admin'])->pref
     Route::post('/events', [Admin\EventModerationController::class, 'store'])->name('events.store');
     Route::get('/events/scanner', [Admin\EventModerationController::class, 'scanner'])->name('events.scanner');
     Route::post('/events/check-in', [Admin\EventModerationController::class, 'verifyCheckIn'])->name('events.checkin');
+    Route::patch('/events/{event}/booths', [Admin\EventModerationController::class, 'updateBoothSettings'])->whereNumber('event')->name('events.booths.update');
 });
 Route::middleware(['auth', 'not_banned', 'role:super_admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/users', [Admin\UserController::class, 'index'])->name('users');

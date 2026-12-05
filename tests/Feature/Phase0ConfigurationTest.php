@@ -17,8 +17,9 @@ class Phase0ConfigurationTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertSame(5, Role::count());
+        $this->assertSame(6, Role::count());
         $this->assertTrue(Role::where('name', 'event_organizer')->exists());
+        $this->assertTrue(Role::where('name', 'vendor')->exists());
         $this->assertSame(0, User::count());
     }
 

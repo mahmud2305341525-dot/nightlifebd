@@ -27,13 +27,13 @@
                     {{ __('Scan or Enter Pass Code') }}
                 </h3>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                    {{ __('Enter the 64-char QR Token or the 10-char Booking Reference (e.g., NL-EVT-XXXXXX)') }}
+                    {{ __('Enter the 64-char QR Token, Booking Reference (NL-EVT-XXXXXX), or Vendor Booth Pass (VBOOTH-XXXXXXXX)') }}
                 </p>
             </div>
 
             <form id="checkin-form" onsubmit="event.preventDefault(); submitCode();" class="space-y-4">
                 <div class="relative">
-                    <input type="text" id="pass-code" placeholder="Scan QR or type NL-EVT-XXXXXX…" autofocus
+                    <input type="text" id="pass-code" placeholder="NL-EVT-XXXXXX or VBOOTH-XXXXXXXX…" autofocus
                            class="w-full text-center text-sm font-mono tracking-wider py-3 px-4 rounded-2xl border-2 border-indigo-300 dark:border-indigo-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:border-indigo-600 focus:ring-0">
                 </div>
 

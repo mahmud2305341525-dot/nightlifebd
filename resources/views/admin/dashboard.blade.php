@@ -67,10 +67,11 @@
                 </div>
                 <span class="text-xs text-slate-500 dark:text-slate-400">{{ __('Owner safety edits in the last 30 days:') }} {{ number_format($ownerSafetyEdits) }}</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
                 @foreach ([
                     ['admin.venues', __('Pending venues'), $pendingVenues, $pendingVenues, __('pending')],
                     ['admin.owners.index', __('Venue owners'), $registeredOwners, $ownersAwaitingVerification, __('awaiting verification')],
+                    ['admin.vendors.index', __('Street vendors'), $registeredVendors, $vendorsPendingReview, __('awaiting review')],
                     ['admin.venue-claims.index', __('Venue claims'), $pendingClaims, $pendingClaims, __('pending')],
                     ['admin.takedowns.index', __('Takedown requests'), $pendingTakedowns, $pendingTakedowns, __('pending')],
                     ['admin.appeals.index', __('Report appeals'), $pendingAppeals, $pendingAppeals, __('pending')],

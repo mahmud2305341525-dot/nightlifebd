@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\SosRequest;
+use App\Models\VendorProfile;
 use App\Services\AlertService;
 use App\Support\Geo;
 use App\Support\PublicCatalogCache;
@@ -41,6 +42,39 @@ class SafetyController extends Controller
                 ];
             })
             ->sortBy('distance_m')->take(10)->values();
+
+        return response()->json($items, 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    /** Nearest currently-live approved street vendors sorted by distance. */
+    public function nearestVendors(Request $request)
+    {
+        $d = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        $items = VendorProfile::currentlyLive()
+            ->get(['id', 'stall_name', 'vendor_type', 'service_area', 'live_area_label', 'live_lat', 'live_lng', 'live_until', 'live_crowd_level'])
+            ->map(function (VendorProfile $v) use ($d) {
+                $m = Geo::distance((float) $d['lat'], (float) $d['lng'], (float) $v->live_lat, (float) $v->live_lng);
+
+                return [
+                    'id' => $v->id,
+                    'stall_name' => $v->stall_name,
+                    'type_label' => $v->typeLabel(),
+                    'area_label' => $v->live_area_label ?: $v->service_area,
+                    'crowd_level' => $v->live_crowd_level,
+                    'live_until' => $v->live_until?->format('h:i A'),
+                    'lat' => (float) $v->live_lat,
+                    'lng' => (float) $v->live_lng,
+                    'distance_m' => (int) round($m),
+                    'url' => route('vendors.show', $v->id),
+                ];
+            })
+            ->sortBy('distance_m')
+            ->take(8)
+            ->values();
 
         return response()->json($items, 200, ['Cache-Control' => 'private, no-store']);
     }
