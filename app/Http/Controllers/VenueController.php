@@ -16,12 +16,17 @@ class VenueController extends Controller
         $adult = (bool) $request->user()?->is_adult_confirmed;
         $bucket = TimeBucket::normalize($request->input('when'));
 
+        $filters = $request->only(['q', 'category', 'area', 'price']);
+        if (($filters['price'] ?? null) === null && $request->filled('price_tier')) {
+            $filters['price'] = $request->input('price_tier');
+        }
+
         $query = Venue::approved()
             ->with(['scores' => fn ($q) => $q->where('bucket', $bucket)])
             ->withAvg('reviews', 'rating')
             ->withCount('reviews')
             ->when(! $adult, fn ($q) => $q->where('is_restricted', false))
-            ->filter($request->only(['q', 'category', 'area', 'price']))
+            ->filter($filters)
             ->orderBy('name');
 
         if ($badge = $request->input('badge')) {

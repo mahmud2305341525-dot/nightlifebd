@@ -512,12 +512,13 @@ class RouteService
         $errors = [];
         $isWalking = ($mode === 'walking');
 
-        // 1. Try OpenRouteService if API key configured
+        // 1. Try HeiGIT / OpenRouteService if API key configured
         if (filled(config('services.ors.key'))) {
             try {
+                $baseUrl = rtrim((string) config('services.ors.directions_url', 'https://api.heigit.org/openrouteservice/v2/directions'), '/');
                 $endpoint = $isWalking
-                    ? 'https://api.openrouteservice.org/v2/directions/foot-walking/geojson'
-                    : 'https://api.openrouteservice.org/v2/directions/driving-car/geojson';
+                    ? $baseUrl.'/foot-walking/geojson'
+                    : $baseUrl.'/driving-car/geojson';
 
                 $res = Http::timeout(10)->withHeaders(['Authorization' => config('services.ors.key')])
                     ->post($endpoint, [

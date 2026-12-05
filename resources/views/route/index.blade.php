@@ -50,13 +50,18 @@
                 </div>
                 <div>
                     <div class="font-semibold text-slate-800 dark:text-slate-100">B · {{ __('Destination') }} <span id="b-txt" class="text-xs text-slate-500 dark:text-slate-400 font-normal">{{ !empty($prefill['venue_name']) ? $prefill['venue_name'] : '' }}</span></div>
-                    <select id="b-venue" class="mt-1 w-full border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-md text-sm">
+                    <div class="mt-1 flex gap-1.5">
+                        <input id="b-search" type="text" maxlength="120" placeholder="{{ __('Search any Dhaka place or road…') }}" class="flex-1 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-md text-xs py-1.5">
+                        <button id="btn-b-search" type="button" class="px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition">{{ __('Search') }}</button>
+                    </div>
+                    <div id="b-search-results" class="hidden mt-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 divide-y divide-slate-100 dark:divide-slate-700 text-xs max-h-36 overflow-y-auto"></div>
+                    <select id="b-venue" class="mt-1.5 w-full border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-md text-sm">
                         @if(!empty($prefill['to_lat']) && !empty($prefill['to_lng']))
                             <option value="{{ $prefill['to_lat'] }},{{ $prefill['to_lng'] }}" selected>
                                 {{ $prefill['venue_name'] ?? __('Selected Destination') }} {{ !empty($event) ? '('.__('Concert Venue').')' : '' }}
                             </option>
                         @else
-                            <option value="">{{ __('Pick a venue or click on the map') }}</option>
+                            <option value="">{{ __('Pick a featured venue or search above') }}</option>
                         @endif
                         @foreach ($venues as $v)
                             @if(empty($prefill['venue_name']) || $v->name !== $prefill['venue_name'])
@@ -192,6 +197,37 @@
                 const [lat, lng] = e.target.value.split(',').map(Number);
                 setB(lat, lng);
             };
+
+            const bSearchInput = document.getElementById('b-search');
+            const bSearchBtn = document.getElementById('btn-b-search');
+            const bSearchResults = document.getElementById('b-search-results');
+            async function searchDestinationPlace() {
+                const q = (bSearchInput?.value || '').trim();
+                if (q.length < 2 || !bSearchResults) return;
+                bSearchResults.classList.remove('hidden');
+                bSearchResults.innerHTML = `<div class="p-2 text-slate-500">${@json(__('Searching…'))}</div>`;
+                const r = await NL.post('{{ route('route.geocode') }}', { q });
+                const list = r.ok ? (r.data?.results || []) : [];
+                if (!list.length) {
+                    bSearchResults.innerHTML = `<div class="p-2 text-slate-500">${@json(__('No Dhaka places found.'))}</div>`;
+                    return;
+                }
+                bSearchResults.innerHTML = '';
+                list.forEach(item => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'w-full text-left px-2.5 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 truncate block';
+                    btn.textContent = item.display_name || `${item.lat}, ${item.lng}`;
+                    btn.onclick = () => {
+                        setB(parseFloat(item.lat), parseFloat(item.lng));
+                        document.getElementById('b-txt').textContent = (item.display_name || '').split(',')[0];
+                        bSearchResults.classList.add('hidden');
+                    };
+                    bSearchResults.appendChild(btn);
+                });
+            }
+            if (bSearchBtn) bSearchBtn.onclick = searchDestinationPlace;
+            if (bSearchInput) bSearchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchDestinationPlace(); } });
 
             // Use a provided start point when available; otherwise ask for GPS for prefilled destinations.
             if (prefill.to_lat && prefill.to_lng) {

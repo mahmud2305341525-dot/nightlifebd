@@ -141,7 +141,68 @@ class LiveTrafficService
     }
 
     /**
-     * Adjust a route's estimated driving duration using live TomTom flow & nearby road incidents.
+     * Query TomTom Routing v1 with live traffic enabled for origin -> destination.
+     *
+     * @return array{travel_time_s: int, no_traffic_s: int, delay_s: int, congestion_factor: float}|null
+     */
+    public function routeTrafficSummary(float $fromLat, float $fromLng, float $toLat, float $toLng): ?array
+    {
+        if (! $this->isConfigured()) {
+            return null;
+        }
+
+        $cacheKey = sprintf('nightlife:traffic:route:%.3f:%.3f:%.3f:%.3f', $fromLat, $fromLng, $toLat, $toLng);
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        try {
+            $res = Http::timeout(5)->get(
+                sprintf('https://api.tomtom.com/routing/1/calculateRoute/%.5f,%.5f:%.5f,%.5f/json', $fromLat, $fromLng, $toLat, $toLng),
+                [
+                    'key' => config('services.tomtom.key'),
+                    'traffic' => 'true',
+                    'travelMode' => 'car',
+                    'routeRepresentation' => 'summaryOnly',
+                ]
+            );
+
+            if (! $res->successful()) {
+                return null;
+            }
+
+            $summary = $res->json('routes.0.summary');
+            if (! is_array($summary) || ! isset($summary['travelTimeInSeconds'])) {
+                return null;
+            }
+
+            $travelTime = max(1, (int) $summary['travelTimeInSeconds']);
+            $delay = max(0, (int) ($summary['trafficDelayInSeconds'] ?? 0));
+            $noTraffic = max(1, (int) ($summary['noTrafficTravelTimeInSeconds'] ?? ($travelTime - $delay)));
+            $factor = round(min(3.0, max(1.0, $travelTime / $noTraffic)), 2);
+
+            $data = [
+                'travel_time_s' => $travelTime,
+                'no_traffic_s' => $noTraffic,
+                'delay_s' => $delay,
+                'congestion_factor' => $factor,
+            ];
+
+            $ttl = (int) config('nightlife.live_traffic_cache_minutes', 5);
+            Cache::put($cacheKey, $data, now()->addMinutes($ttl));
+            Cache::put('nightlife:sync:traffic_at', now()->toIso8601String(), now()->addDays(7));
+
+            return $data;
+        } catch (\Throwable $e) {
+            Log::info('TomTom route traffic summary unavailable: '.$e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * Adjust a route's estimated driving duration using live TomTom traffic routing/flow & nearby road incidents.
      * Falls back cleanly to static duration when TOMTOM_API_KEY is missing or unreachable.
      *
      * @param  list<array{0: float, 1: float}>  $coords  [[lng, lat], ...]
@@ -158,8 +219,12 @@ class LiveTrafficService
             ];
         }
 
+        $first = $coords[0];
+        $last = $coords[count($coords) - 1];
         $mid = $coords[(int) floor(count($coords) / 2)];
-        $flow = $this->flowSegment((float) $mid[1], (float) $mid[0]);
+
+        $routeSummary = $this->routeTrafficSummary((float) $first[1], (float) $first[0], (float) $last[1], (float) $last[0]);
+        $flow = $routeSummary === null ? $this->flowSegment((float) $mid[1], (float) $mid[0]) : null;
         $bbox = Geo::bbox($coords);
         $incidents = $this->incidents($bbox);
 
@@ -172,6 +237,22 @@ class LiveTrafficService
                 $incidentDelay += min(900, max(0, $inc['delay_s']));
                 $warnings[] = $inc['category'].': '.$inc['description'];
             }
+        }
+
+        if ($routeSummary !== null) {
+            $factor = $routeSummary['congestion_factor'];
+            $adjusted = max($baseDurationS, (int) round($baseDurationS * $factor), $routeSummary['travel_time_s']);
+
+            if ($routeSummary['delay_s'] >= 60) {
+                $warnings[] = __('Live traffic delay of :min min detected along route.', ['min' => (int) ceil($routeSummary['delay_s'] / 60)]);
+            }
+
+            return [
+                'duration_s' => $adjusted,
+                'traffic_adjusted' => true,
+                'congestion_factor' => $factor,
+                'warnings' => array_values(array_unique(array_slice($warnings, 0, 3))),
+            ];
         }
 
         if ($flow === null && empty($warnings)) {

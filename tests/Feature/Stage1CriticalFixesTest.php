@@ -229,8 +229,8 @@ class Stage1CriticalFixesTest extends TestCase
 
     public function test_gemini_model_configuration_defaults(): void
     {
-        $this->assertSame('gemini-3.8-flash', config('services.gemini.model'));
-        $this->assertSame('gemini-3.5-flash-lite', config('services.gemini.fallback_model'));
+        $this->assertSame('gemini-3.5-flash-lite', config('services.gemini.model'));
+        $this->assertSame('gemini-3.5-flash', config('services.gemini.fallback_model'));
         $this->assertSame('gemini-embedding-001', config('services.gemini.embed_model'));
     }
 
