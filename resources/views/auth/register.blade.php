@@ -70,5 +70,11 @@
                 {{ __('Register') }}
             </x-primary-button>
         </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
+            <a href="{{ route('vendor.register') }}" class="font-medium text-amber-700 dark:text-amber-400 hover:underline">
+                {{ __('Running a street food cart or pop-up stall? Go to Vendor Portal →') }}
+            </a>
+        </div>
     </form>
 </x-guest-layout>

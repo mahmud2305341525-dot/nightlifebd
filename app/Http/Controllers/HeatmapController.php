@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DarkSpot;
 use App\Models\NewsIncident;
 use App\Models\Report;
+use App\Models\VendorProfile;
 use App\Services\LiveTrafficService;
 use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
@@ -131,6 +132,29 @@ class HeatmapController extends Controller
                 ->values()
                 ->all();
 
+            $liveVendors = VendorProfile::currentlyLive()
+                ->when(isset($bounds['north'], $bounds['south'], $bounds['east'], $bounds['west']), function ($query) use ($bounds) {
+                    $query->whereBetween('live_lat', [(float) $bounds['south'], (float) $bounds['north']])
+                        ->whereBetween('live_lng', [(float) $bounds['west'], (float) $bounds['east']]);
+                })
+                ->limit(80)
+                ->get(['id', 'stall_name', 'vendor_type', 'service_area', 'live_area_label', 'live_crowd_level', 'live_lat', 'live_lng', 'live_until', 'safety_badges'])
+                ->map(fn (VendorProfile $v) => [
+                    'id' => $v->id,
+                    'stall_name' => $v->stall_name,
+                    'vendor_type' => $v->vendor_type,
+                    'type_label' => $v->typeLabel(),
+                    'area_label' => $v->live_area_label ?: $v->service_area,
+                    'crowd_level' => $v->live_crowd_level ? __(ucfirst($v->live_crowd_level)) : null,
+                    'live_until_human' => $v->live_until?->format('h:i A') ?? '',
+                    'safety_badges' => $v->safety_badges ?? [],
+                    'lat' => round((float) $v->live_lat, 5),
+                    'lng' => round((float) $v->live_lng, 5),
+                    'url' => route('vendors.show', $v->id),
+                ])
+                ->values()
+                ->all();
+
             return [
                 'bucket' => $bucket,
                 'hour' => $hour,
@@ -138,6 +162,7 @@ class HeatmapController extends Controller
                 'incidents' => $incidents,
                 'dark_spots' => $darkSpots,
                 'news_advisories' => $newsAdvisories,
+                'live_vendors' => $liveVendors,
             ];
         });
 

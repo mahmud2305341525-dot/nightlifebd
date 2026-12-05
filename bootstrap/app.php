@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Middleware\EnsureApprovedPartner;
+use App\Http\Middleware\EnsureApprovedVendor;
 use App\Http\Middleware\EnsureDemoMode;
+use App\Http\Middleware\EnsureNotVendor;
 use App\Http\Middleware\EnsureTurnstile;
 use App\Http\Middleware\NotBanned;
 use App\Http\Middleware\RequestId;
@@ -44,6 +46,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'not_banned' => NotBanned::class,
             'turnstile' => EnsureTurnstile::class,
             'partner_approved' => EnsureApprovedPartner::class,
+            'vendor_approved' => EnsureApprovedVendor::class,
+            'not_vendor' => EnsureNotVendor::class,
         ]);
         $middleware->priority([
             EnsureDemoMode::class,

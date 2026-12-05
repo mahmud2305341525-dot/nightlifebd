@@ -26,4 +26,5 @@ Schedule::command('incidents:fetch-news')
     ->when(fn () => (bool) config('nightlife.live_news_enabled', false))
     ->withoutOverlapping();
 Schedule::command('payments:expire')->everyMinute()->withoutOverlapping();
+Schedule::command('vendors:expire-live')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('nightlife:prune-retention')->daily()->withoutOverlapping();

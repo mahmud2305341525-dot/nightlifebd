@@ -76,6 +76,13 @@
                                     </span>
                                 </td>
                                 <td class="py-3.5 px-4 text-right space-x-2">
+                                    <form method="POST" action="{{ route('admin.events.booths.update', $event) }}" class="inline-flex items-center gap-1 mr-2">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="number" name="vendor_booth_slots" min="0" value="{{ (int) $event->vendor_booth_slots }}" title="{{ __('Vendor booth slots') }}" class="w-14 rounded-lg border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-[11px] py-1 px-1.5">
+                                        <input type="number" name="vendor_booth_fee_bdt" min="0" value="{{ (int) $event->vendor_booth_fee_bdt }}" title="{{ __('Booth fee BDT') }}" class="w-16 rounded-lg border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-[11px] py-1 px-1.5">
+                                        <button type="submit" class="px-2 py-1 rounded bg-amber-600 text-white text-[10px] font-bold">{{ __('Save Booths') }}</button>
+                                    </form>
                                     <a href="{{ route('events.show', $event->slug) }}" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
                                         {{ __('View') }}
                                     </a>

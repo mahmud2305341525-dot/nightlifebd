@@ -6,14 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\NewsIncident;
 use App\Models\Report;
-use App\Models\ReportAppeal;
-use App\Models\ReportFlag;
 use App\Models\SafeHaven;
-use App\Models\TakedownRequest;
 use App\Models\User;
 use App\Models\Venue;
-use App\Models\VenueClaim;
-use App\Models\VenueOwnerProfile;
 use App\Services\AiTaskService;
 use App\Services\IncidentEvaluationService;
 use Illuminate\Http\Request;
@@ -127,19 +122,25 @@ class DashboardController extends Controller
         $newUsersWeek = (int) ($userStats->new_week ?? 0);
         $bannedUsers = (int) ($userStats->banned_users ?? 0);
 
-        $ownerStats = VenueOwnerProfile::query()
-            ->selectRaw("
-                COUNT(*) as total_owners,
-                COALESCE(SUM(CASE WHEN verification_status = 'pending' THEN 1 ELSE 0 END), 0) as pending_owners
-            ")
-            ->first();
-        $registeredOwners = (int) ($ownerStats->total_owners ?? 0);
-        $ownersAwaitingVerification = (int) ($ownerStats->pending_owners ?? 0);
-
-        $pendingClaims = VenueClaim::where('status', 'pending')->count();
-        $pendingTakedowns = TakedownRequest::where('status', 'pending')->count();
-        $pendingAppeals = ReportAppeal::where('status', 'pending')->count();
-        $openFlags = ReportFlag::where('status', 'pending')->count();
+        $queueCounts = DB::selectOne("
+            SELECT
+                (SELECT COUNT(*) FROM venue_owner_profiles) as total_owners,
+                (SELECT COALESCE(SUM(CASE WHEN verification_status = 'pending' THEN 1 ELSE 0 END), 0) FROM venue_owner_profiles) as pending_owners,
+                (SELECT COUNT(*) FROM vendor_profiles) as total_vendors,
+                (SELECT COALESCE(SUM(CASE WHEN verification_status = 'pending' THEN 1 ELSE 0 END), 0) FROM vendor_profiles) as pending_vendors,
+                (SELECT COUNT(*) FROM venue_claims WHERE status = 'pending') as pending_claims,
+                (SELECT COUNT(*) FROM takedown_requests WHERE status = 'pending') as pending_takedowns,
+                (SELECT COUNT(*) FROM report_appeals WHERE status = 'pending') as pending_appeals,
+                (SELECT COUNT(*) FROM report_flags WHERE status = 'pending') as open_flags
+        ");
+        $registeredOwners = (int) ($queueCounts->total_owners ?? 0);
+        $ownersAwaitingVerification = (int) ($queueCounts->pending_owners ?? 0);
+        $registeredVendors = (int) ($queueCounts->total_vendors ?? 0);
+        $vendorsPendingReview = (int) ($queueCounts->pending_vendors ?? 0);
+        $pendingClaims = (int) ($queueCounts->pending_claims ?? 0);
+        $pendingTakedowns = (int) ($queueCounts->pending_takedowns ?? 0);
+        $pendingAppeals = (int) ($queueCounts->pending_appeals ?? 0);
+        $openFlags = (int) ($queueCounts->open_flags ?? 0);
 
         $recentAuditEntries = AuditLog::with('user:id,name')->latest()->limit(10)->get();
         $ownerSafetyEdits = AuditLog::where('action', 'venue.safety_fields_changed')->where('created_at', '>=', $thirtyDaysAgo)->count();
@@ -245,7 +246,7 @@ class DashboardController extends Controller
             'venueCount', 'pendingVenues', 'scoreDistribution', 'hotspots',
             'totalUsers', 'activeUsersWeek', 'newUsersWeek', 'bannedUsers',
             'pendingReports', 'avgResolutionHours', 'recentActions',
-            'evaluation', 'evalFrom', 'evalTo', 'evalCategory', 'evalSource', 'aiUsage', 'registeredOwners', 'ownersAwaitingVerification', 'pendingClaims', 'pendingTakedowns',
+            'evaluation', 'evalFrom', 'evalTo', 'evalCategory', 'evalSource', 'aiUsage', 'registeredOwners', 'ownersAwaitingVerification', 'registeredVendors', 'vendorsPendingReview', 'pendingClaims', 'pendingTakedowns',
             'pendingAppeals', 'openFlags', 'recentAuditEntries', 'ownerSafetyEdits', 'liveIntegrations'
         ));
     }

@@ -1,0 +1,84 @@
+@component('layouts.vendor')
+    @slot('header')
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ $profile->stall_name }}</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                    {{ $profile->typeLabel() }} · {{ $profile->service_area }} · {{ __('Verified Vendor Portal') }}
+                </p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+                <a href="{{ route('vendor.menu.index') }}" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('Manage Menu') }}</a>
+                <a href="{{ route('vendor.deals.index') }}" class="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-600 text-white font-semibold hover:opacity-90">{{ __('Flash Deals') }}</a>
+            </div>
+        </div>
+    @endslot
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+                <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('Shift Status') }}</div>
+                @if ($profile->isCurrentlyLive())
+                    <div class="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-1">● {{ __('Live Now') }}</div>
+                    <div class="text-[11px] text-slate-500">{{ __('Closes') }} {{ $profile->live_until->diffForHumans() }}</div>
+                @else
+                    <div class="text-lg font-bold text-slate-700 dark:text-slate-300 mt-1">{{ __('Offline') }}</div>
+                    <div class="text-[11px] text-slate-500">{{ __('Start shift below') }}</div>
+                @endif
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+                <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('In-Stock Menu') }}</div>
+                <div class="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{{ $kpis['available_menu'] }} / {{ $kpis['total_menu'] }}</div>
+                <div class="text-[11px] text-slate-500">{{ __('BDT items live') }}</div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+                <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('Hygiene & Safety') }}</div>
+                <div class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">
+                    {{ $kpis['avg_hygiene'] ? number_format($kpis['avg_hygiene'], 1) : '—' }} / {{ $kpis['avg_safety'] ? number_format($kpis['avg_safety'], 1) : '—' }}
+                </div>
+                <div class="text-[11px] text-slate-500">{{ $kpis['review_count'] }} {{ __('customer ratings') }}</div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+                <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('Flash Deals') }}</div>
+                <div class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1">{{ $kpis['active_deals'] }}</div>
+                <div class="text-[11px] text-slate-500">{{ $kpis['redeemed_deals'] }} {{ __('redeemed codes') }}</div>
+            </div>
+
+            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+                <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('Event Booths') }}</div>
+                <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ $kpis['approved_booths'] }}</div>
+                <div class="text-[11px] text-slate-500">{{ __('approved / paid') }}</div>
+            </div>
+        </div>
+
+        @include('vendor.partials.live-console')
+
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-5 space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">{{ __('Recent Customer Hygiene & Safety Feedback') }}</h2>
+                <a href="{{ route('vendor.feedback') }}" class="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline">{{ __('View all') }} →</a>
+            </div>
+            <div class="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                @forelse ($recentFeedback as $review)
+                    <div class="py-3 flex flex-wrap justify-between gap-2">
+                        <div>
+                            <div class="font-semibold text-slate-800 dark:text-slate-200">{{ $review->user?->name ?? __('Customer') }}</div>
+                            @if ($review->comment)
+                                <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{{ $review->comment }}</p>
+                            @endif
+                        </div>
+                        <div class="text-xs text-right space-y-0.5">
+                            <div class="font-semibold text-emerald-700 dark:text-emerald-300">{{ __('Hygiene') }}: {{ $review->hygiene_rating }}/5</div>
+                            <div class="font-semibold text-indigo-700 dark:text-indigo-300">{{ __('Safety') }}: {{ $review->safety_rating }}/5</div>
+                        </div>
+                    </div>
+                @empty
+                    <p class="py-4 text-xs text-slate-500 dark:text-slate-400">{{ __('No customer ratings yet.') }}</p>
+                @endforelse
+            </div>
+        </section>
+    </div>
+@endcomponent

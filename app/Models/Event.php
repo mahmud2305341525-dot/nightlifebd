@@ -25,6 +25,8 @@ class Event extends Model
             'lat' => 'float',
             'lng' => 'float',
             'is_featured' => 'boolean',
+            'vendor_booth_slots' => 'integer',
+            'vendor_booth_fee_bdt' => 'integer',
         ];
     }
 
@@ -76,6 +78,11 @@ class Event extends Model
     public function notifications(): HasMany
     {
         return $this->hasMany(EventNotification::class);
+    }
+
+    public function vendorBooths(): HasMany
+    {
+        return $this->hasMany(EventVendorBooth::class);
     }
 
     public function scopePublished(Builder $query): Builder
