@@ -1,14 +1,34 @@
-/* NightLifeBD map helpers (Leaflet + OpenStreetMap, no API key needed) */
+/* NightLifeBD map helpers (Leaflet + Carto Voyager / OpenStreetMap fallback, no API key needed) */
 window.NL = window.NL || {};
 NL.DHAKA = [23.7806, 90.4075];
 NL.colors = { safe: '#16a34a', moderate: '#d97706', caution: '#dc2626', unrated: '#64748b' };
 
+NL.tileLayer = function () {
+    const primary = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd',
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+    });
+
+    let switchedToFallback = false;
+    primary.on('tileerror', function () {
+        if (switchedToFallback || !this._map) {
+            return;
+        }
+        switchedToFallback = true;
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(this._map);
+    });
+
+    return primary;
+};
+
 NL.map = function (id, center, zoom) {
     const m = L.map(id).setView(center || NL.DHAKA, zoom || 12);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(m);
+    NL.tileLayer().addTo(m);
+    setTimeout(() => m.invalidateSize(), 200);
     return m;
 };
 
@@ -73,11 +93,22 @@ NL.esc = function (s) {
 
 NL.locate = function () {
     return new Promise((resolve, reject) => {
-        if (!navigator.geolocation) return reject(new Error('Geolocation not supported'));
+        if (!navigator.geolocation) {
+            return reject(new Error('Geolocation not supported in this browser.'));
+        }
         navigator.geolocation.getCurrentPosition(
-            p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-            e => reject(e),
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+            p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+            err => {
+                if (err && err.code === 1) {
+                    return reject(err);
+                }
+                navigator.geolocation.getCurrentPosition(
+                    p2 => resolve({ lat: p2.coords.latitude, lng: p2.coords.longitude, accuracy: p2.coords.accuracy }),
+                    err2 => reject(err2 || err),
+                    { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+                );
+            },
+            { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 }
         );
     });
 };
