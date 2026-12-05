@@ -16,7 +16,7 @@ class FetchNewsIncidents extends Command
         $limit = max(1, min(100, (int) $this->option('limit')));
         $stats = $service->fetchAndStore($limit);
 
-        $this->info("Fetched {$stats['fetched']} RSS item(s); saved {$stats['saved']}, skipped {$stats['skipped_duplicate']} duplicate(s), {$stats['skipped_old']} old.");
+        $this->info("Fetched {$stats['fetched']} RSS item(s); saved {$stats['saved']}, skipped {$stats['skipped_duplicate']} duplicate(s), {$stats['skipped_old']} old, {$stats['skipped_irrelevant']} off-topic.");
 
         return self::SUCCESS;
     }

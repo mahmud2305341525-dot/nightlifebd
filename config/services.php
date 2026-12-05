@@ -16,13 +16,14 @@ return [
 
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
-        'model' => env('GEMINI_MODEL', 'gemini-3.8-flash'),
-        'fallback_model' => env('GEMINI_FALLBACK_MODEL', 'gemini-3.5-flash-lite'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+        'fallback_model' => env('GEMINI_FALLBACK_MODEL', 'gemini-3.5-flash'),
         'embed_model' => env('GEMINI_EMBED_MODEL', 'gemini-embedding-001'),
     ],
 
     'ors' => [
         'key' => env('ORS_API_KEY'),
+        'directions_url' => env('ORS_DIRECTIONS_URL', 'https://api.heigit.org/openrouteservice/v2/directions'),
     ],
 
     'google_places' => [

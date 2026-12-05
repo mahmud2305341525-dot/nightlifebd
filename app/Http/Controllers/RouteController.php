@@ -47,7 +47,7 @@ class RouteController extends Controller
         ], fn ($v) => $v !== null && $v !== '');
 
         return view('route.index', [
-            'venues' => PublicCatalogCache::approvedPublicVenues(),
+            'venues' => PublicCatalogCache::routeDropdownVenues(100),
             'prefill' => $prefill,
             'buckets' => TimeBucket::labels(),
             'bucket' => TimeBucket::current(),

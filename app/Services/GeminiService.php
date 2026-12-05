@@ -24,16 +24,17 @@ class GeminiService
         if (! $this->enabled()) {
             return null;
         }
-        try {
-            $models = array_values(array_unique([
-                (string) config('services.gemini.model'),
-                (string) config('services.gemini.fallback_model'),
-            ]));
-            foreach ($models as $model) {
-                if (! filled($model)) {
-                    continue;
-                }
-                $res = Http::timeout(30)
+        $models = array_values(array_unique([
+            (string) config('services.gemini.model'),
+            (string) config('services.gemini.fallback_model'),
+        ]));
+
+        foreach ($models as $model) {
+            if (! filled($model)) {
+                continue;
+            }
+            try {
+                $res = Http::timeout(20)
                     ->withHeaders(['x-goog-api-key' => config('services.gemini.key')])
                     ->post(self::BASE.$model.':generateContent', [
                         'contents' => [['parts' => [['text' => $prompt]]]],
@@ -51,14 +52,12 @@ class GeminiService
                         'error' => $res->json('error.message') ?? $res->body(),
                     ]);
                 }
+            } catch (\Throwable $e) {
+                Log::warning('Gemini error: '.$e->getMessage(), ['model' => $model]);
             }
-
-            return null;
-        } catch (\Throwable $e) {
-            Log::warning('Gemini error: '.$e->getMessage());
-
-            return null;
         }
+
+        return null;
     }
 
     public function visionJson(string $prompt, string $base64, string $mimeType): ?array

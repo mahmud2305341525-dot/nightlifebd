@@ -16,7 +16,7 @@
             </select>
             <select name="price" class="border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-md text-sm">
                 <option value="">{{ __('Price') }}</option>
-                @foreach (\App\Models\Venue::PRICE_TIERS as $k => $l)<option value="{{ $k }}" @selected(request('price') == $k)>{{ __($l) }}</option>@endforeach
+                @foreach (\App\Models\Venue::PRICE_TIERS as $k => $l)<option value="{{ $k }}" @selected((request('price') ?? request('price_tier')) == $k)>{{ __($l) }}</option>@endforeach
             </select>
             <select name="badge" class="border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-md text-sm">
                 <option value="">{{ __('Safety') }}</option>

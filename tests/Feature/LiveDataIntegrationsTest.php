@@ -7,6 +7,7 @@ use App\Models\Venue;
 use App\Services\LiveEnvironmentService;
 use App\Services\LiveNewsIncidentService;
 use App\Services\RouteService;
+use App\Support\PublicCatalogCache;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -104,7 +105,7 @@ class LiveDataIntegrationsTest extends TestCase
         $this->assertSame('unavailable', $offline['advisory']['level']);
     }
 
-    public function test_news_rss_fetching_deduplicates_resolves_dhaka_areas_and_renders_on_dashboard_and_heatmap(): void
+    public function test_news_rss_fetching_deduplicates_filters_noise_resolves_bilingual_dhaka_areas_and_renders(): void
     {
         $recentDate = now()->subHours(2)->toRssString();
         $staleDate = now()->subDays(10)->toRssString();
@@ -119,14 +120,56 @@ class LiveDataIntegrationsTest extends TestCase
       <link>https://news.example.com/banani-mugging-1</link>
       <pubDate>{$recentDate}</pubDate>
       <source>Daily Dhaka</source>
-      <description>Police detained suspects after late-night snatching near Banani.</description>
+      <description>Police detained muggers after late-night snatching near Banani.</description>
+    </item>
+    <item>
+      <title>মিরপুরে সড়ক দুর্ঘটনায় আহত ২ জন</title>
+      <link>https://news.example.com/mirpur-accident-bn</link>
+      <pubDate>{$recentDate}</pubDate>
+      <source>Bangla Daily</source>
+      <description>মিরপুর ১০ নম্বর এলাকায় বাসের ধাক্কায় সড়ক দুর্ঘটনা ঘটেছে।</description>
+    </item>
+    <item>
+      <title>Late-night warehouse fire breaks out in Dhaka city</title>
+      <link>https://news.example.com/dhaka-fire-generic</link>
+      <pubDate>{$recentDate}</pubDate>
+      <source>Dhaka Tribune</source>
+      <description>Firefighters rushed to douse a warehouse fire in Dhaka.</description>
+    </item>
+    <item>
+      <title>Dhaka lodges protest over army report as India calls unrest internal</title>
+      <link>https://news.example.com/diplomatic-noise</link>
+      <pubDate>{$recentDate}</pubDate>
+      <source>Politics Desk</source>
+      <description>Foreign ministry officials held bilateral diplomacy talks.</description>
+    </item>
+    <item>
+      <title>Political aide denied bail by High Court in Dhaka</title>
+      <link>https://news.example.com/court-noise</link>
+      <pubDate>{$recentDate}</pubDate>
+      <source>Court Beat</source>
+      <description>Hearing ahead of election in parliament constituency.</description>
+    </item>
+    <item>
+      <title>Fire kills 5 staff at Russian nuclear research center - Dhaka Tribune</title>
+      <link>https://news.example.com/russian-publisher-false-positive</link>
+      <pubDate>{$recentDate}</pubDate>
+      <source>Dhaka Tribune</source>
+      <description>Fire kills 5 staff at Russian nuclear research center   Dhaka Tribune</description>
+    </item>
+    <item>
+      <title>China tunnel fire kills 26, world's deadliest in years - Dhaka Tribune</title>
+      <link>https://news.example.com/china-publisher-false-positive</link>
+      <pubDate>{$recentDate}</pubDate>
+      <source>Dhaka Tribune</source>
+      <description>China tunnel fire kills 26 Dhaka Tribune</description>
     </item>
     <item>
       <title>Old news article outside 7 day retention window</title>
       <link>https://news.example.com/old-article</link>
       <pubDate>{$staleDate}</pubDate>
       <source>Daily Dhaka</source>
-      <description>Old incident in Gulshan.</description>
+      <description>Mugging in Gulshan last month.</description>
     </item>
   </channel>
 </rss>
@@ -142,31 +185,50 @@ XML;
 
         $this->artisan('incidents:fetch-news --limit=10')->assertSuccessful();
 
-        $this->assertSame(1, NewsIncident::count());
-        $stored = NewsIncident::firstOrFail();
-        $this->assertSame('mugging', $stored->category);
-        $this->assertSame('Banani', $stored->area_name);
-        $this->assertEqualsWithDelta(23.7937, (float) $stored->lat, 0.001);
-        $this->assertEqualsWithDelta(90.4066, (float) $stored->lng, 0.001);
+        $this->assertSame(3, NewsIncident::count());
 
-        // Re-running must deduplicate by source_url
+        $banani = NewsIncident::where('source_url', 'https://news.example.com/banani-mugging-1')->firstOrFail();
+        $this->assertSame('mugging', $banani->category);
+        $this->assertSame('Banani', $banani->area_name);
+        $this->assertEqualsWithDelta(23.7937, (float) $banani->lat, 0.001);
+
+        $mirpurBn = NewsIncident::where('source_url', 'https://news.example.com/mirpur-accident-bn')->firstOrFail();
+        $this->assertSame('road_accident', $mirpurBn->category);
+        $this->assertSame('Mirpur', $mirpurBn->area_name);
+        $this->assertEqualsWithDelta(23.8223, (float) $mirpurBn->lat, 0.001);
+
+        $genericDhaka = NewsIncident::where('source_url', 'https://news.example.com/dhaka-fire-generic')->firstOrFail();
+        $this->assertSame('fire', $genericDhaka->category);
+        $this->assertSame('Dhaka', $genericDhaka->area_name);
+        $this->assertNull($genericDhaka->lat);
+        $this->assertNull($genericDhaka->lng);
+
+        // Diplomatic, court, and publisher-suffix international noise must never be saved
+        $this->assertDatabaseMissing('news_incidents', ['source_url' => 'https://news.example.com/diplomatic-noise']);
+        $this->assertDatabaseMissing('news_incidents', ['source_url' => 'https://news.example.com/court-noise']);
+        $this->assertDatabaseMissing('news_incidents', ['source_url' => 'https://news.example.com/russian-publisher-false-positive']);
+        $this->assertDatabaseMissing('news_incidents', ['source_url' => 'https://news.example.com/china-publisher-false-positive']);
+
+        // Re-running must deduplicate saved URLs and skip old/irrelevant items
         $stats = app(LiveNewsIncidentService::class)->fetchAndStore(10);
         $this->assertSame(0, $stats['saved']);
-        $this->assertSame(1, $stats['skipped_duplicate']);
+        $this->assertSame(3, $stats['skipped_duplicate']);
         $this->assertSame(1, $stats['skipped_old']);
+        $this->assertSame(4, $stats['skipped_irrelevant']);
 
-        // Dashboard shows the advisory with source link
+        // Dashboard shows all 3 advisories including generic Dhaka fire
         $user = $this->userWithRole('user');
         $this->actingAs($user)
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Mugging gang arrested near Banani road 11 late night')
-            ->assertSee('https://news.example.com/banani-mugging-1');
+            ->assertSee('Late-night warehouse fire breaks out in Dhaka city');
 
-        // Heatmap API exposes news_advisories separately from community incidents
+        // Heatmap API exposes only geolocated advisories (Banani + Mirpur = 2) separately from community incidents
         $heatRes = $this->getJson(route('api.heat'))->assertOk();
-        $heatRes->assertJsonCount(1, 'news_advisories');
-        $heatRes->assertJsonPath('news_advisories.0.area_name', 'Banani');
+        $heatRes->assertJsonCount(2, 'news_advisories');
+        $heatRes->assertJsonFragment(['area_name' => 'Banani', 'category' => 'mugging']);
+        $heatRes->assertJsonFragment(['area_name' => 'Mirpur', 'category' => 'road_accident']);
         $heatRes->assertJsonCount(0, 'incidents');
 
         // Heatmap UI includes toggle
@@ -273,11 +335,18 @@ XML;
         $this->assertEqualsWithDelta(4.6, (float) $luxuryVenue->external_rating, 0.01);
         $this->assertSame(312, $luxuryVenue->external_rating_count);
 
-        // Venues index price=4 filter & detail page display enriched fields
+        // Venues index price=4 and price_tier=4 filter identically & detail page displays enriched fields
         $this->get(route('venues.index', ['price' => 4]))
             ->assertOk()
             ->assertSee('Skyline Dining')
-            ->assertSee('2,200');
+            ->assertSee('2,200')
+            ->assertDontSee('Banani Espresso Bar');
+
+        $this->get(route('venues.index', ['price_tier' => 4]))
+            ->assertOk()
+            ->assertSee('Skyline Dining')
+            ->assertSee('2,200')
+            ->assertDontSee('Banani Espresso Bar');
 
         $this->get(route('venues.show', $venue))
             ->assertOk()
@@ -360,5 +429,81 @@ XML;
             ->assertOk()
             ->assertSee('Live Data Integrations')
             ->assertSee('Open-Meteo Weather & AQI');
+    }
+
+    public function test_heigit_ors_tomtom_calculate_route_and_tile_proxy(): void
+    {
+        Cache::flush();
+        config(['services.ors.key' => 'fake-ors-key', 'services.tomtom.key' => 'fake-tomtom-key', 'nightlife.live_traffic_enabled' => true]);
+
+        Http::fake([
+            'https://api.heigit.org/openrouteservice/v2/directions/*' => Http::response([
+                'features' => [[
+                    'geometry' => [
+                        'coordinates' => [
+                            [90.4078, 23.7925],
+                            [90.3910, 23.7700],
+                            [90.3742, 23.7461],
+                        ],
+                    ],
+                    'properties' => [
+                        'summary' => [
+                            'distance' => 9681.0,
+                            'duration' => 658.0,
+                        ],
+                    ],
+                ]],
+            ], 200),
+            'https://api.tomtom.com/routing/1/calculateRoute/*' => Http::response([
+                'routes' => [[
+                    'summary' => [
+                        'travelTimeInSeconds' => 900,
+                        'noTrafficTravelTimeInSeconds' => 600,
+                        'trafficDelayInSeconds' => 300,
+                    ],
+                ]],
+            ], 200),
+            'https://api.tomtom.com/traffic/services/5/incidentDetails*' => Http::response(['incidents' => []], 200),
+            'https://api.tomtom.com/traffic/map/4/tile/flow/relative0/*' => Http::response('PNG_BYTES', 200, ['Content-Type' => 'image/png']),
+        ]);
+
+        $orsResult = app(RouteService::class)->compute(23.7925, 90.4078, 23.7461, 90.3742, 'night', 'driving');
+        $this->assertStringContainsString('OpenRouteService (driving)', $orsResult['source']);
+        $this->assertTrue($orsResult['traffic']['adjusted']);
+        $this->assertGreaterThanOrEqual(900, $orsResult['routes'][0]['duration_s']);
+        $this->assertStringContainsString('Live traffic delay', implode(' ', $orsResult['traffic']['warnings']));
+
+        $this->get('/api/traffic/tiles/13/6152/3585.png')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
+    }
+
+    public function test_route_planner_caps_dropdown_at_100_venues_and_renders_geocode_search(): void
+    {
+        PublicCatalogCache::forgetVenues();
+
+        for ($i = 1; $i <= 105; $i++) {
+            Venue::create([
+                'name' => sprintf('Dhaka Venue %03d', $i),
+                'category' => 'cafe',
+                'area' => 'Banani',
+                'lat' => 23.7900 + ($i * 0.0001),
+                'lng' => 90.4000 + ($i * 0.0001),
+                'price_tier' => 2,
+                'status' => 'approved',
+                'is_restricted' => false,
+                'verification_level' => 'verified',
+            ]);
+        }
+
+        $res = $this->get(route('route.index'))
+            ->assertOk()
+            ->assertSee('id="b-search"', false)
+            ->assertSee('id="b-venue"', false);
+
+        $html = $res->getContent();
+        $this->assertSame(1, preg_match('/<select id="b-venue"[^>]*>(.*?)<\/select>/s', $html, $matches));
+        $optionCount = preg_match_all('/<option value="[^"]+">/', $matches[1]);
+        $this->assertSame(100, $optionCount);
     }
 }
