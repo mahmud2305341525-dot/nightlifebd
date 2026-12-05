@@ -5,7 +5,26 @@
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Describe your night in Bangla or English. The plan uses only venues from our database and never picks a caution-rated place.') }}</p>
     </x-slot>
 
-    <div class="max-w-5xl mx-auto p-4 grid md:grid-cols-2 gap-4">
+    <div class="max-w-5xl mx-auto p-4 space-y-4">
+        @if (!empty($environment) && ($environment['available'] ?? false))
+            @php $adv = $environment['advisory']; @endphp
+            <div class="rounded-xl border p-3 text-xs flex flex-wrap items-center justify-between gap-2 {{ $adv['indoor_recommended'] ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300' }}">
+                <div class="flex items-center gap-2">
+                    <span>🌦️</span>
+                    <span class="font-semibold">{{ __('Dhaka Tonight') }}:</span>
+                    <span>{{ $adv['label'] }}</span>
+                    @if ($environment['weather']['temperature_c'] !== null)
+                        <span>· {{ $environment['weather']['temperature_c'] }}°C</span>
+                    @endif
+                    @if ($environment['air_quality']['us_aqi'] !== null)
+                        <span>· {{ __('Air Quality (US AQI)') }} {{ $environment['air_quality']['us_aqi'] }}</span>
+                    @endif
+                </div>
+                <span class="text-[11px] opacity-90">{{ $adv['recommendation'] }}</span>
+            </div>
+        @endif
+
+        <div class="grid md:grid-cols-2 gap-4">
         <form method="POST" action="{{ route('planner.generate') }}" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3 text-sm h-fit">
             @csrf
             <textarea name="text" rows="3" maxlength="500" class="w-full border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-md" placeholder="৩ জন, ৩০০০ টাকা, শান্ত জায়গা, ধানমন্ডি">{{ old('text') }}</textarea>
@@ -38,6 +57,11 @@
                 @else
                     @php $p = $result['plan']; $f = $result['filters']; @endphp
                     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3">
+                        @if (!empty($result['environment_warning']))
+                            <div class="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-2.5 text-xs text-amber-900 dark:text-amber-200">
+                                ⚠️ {{ $result['environment_warning'] }}
+                            </div>
+                        @endif
                         <div class="flex justify-between items-start gap-2">
                             <h3 class="font-bold text-lg text-slate-900 dark:text-slate-100">{{ $p['title'] }}</h3>
                             <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300">AI-assisted · {{ $result['source'] }}</span>
@@ -72,6 +96,7 @@
             @else
                 <div class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-slate-500 dark:text-slate-400 text-sm">{{ __('Your plan will appear here.') }}</div>
             @endif
+        </div>
         </div>
     </div>
 

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\NewsIncident;
 use App\Models\Report;
 use App\Models\ReportAppeal;
 use App\Models\ReportFlag;
+use App\Models\SafeHaven;
 use App\Models\TakedownRequest;
 use App\Models\User;
 use App\Models\Venue;
@@ -15,6 +17,7 @@ use App\Models\VenueOwnerProfile;
 use App\Services\AiTaskService;
 use App\Services\IncidentEvaluationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
@@ -162,13 +165,88 @@ class DashboardController extends Controller
             ->get();
         $aiUsage = $aiTasks->usageSummary();
 
+        $liveIntegrations = [
+            [
+                'key' => 'osm_venues',
+                'name' => __('OpenStreetMap Venues'),
+                'status' => 'active',
+                'status_label' => __('Ready (No Key)'),
+                'count' => Venue::where('source', 'osm')->count(),
+                'last_synced' => Cache::get('nightlife:sync:osm_venues_at'),
+                'sync_target' => 'osm_venues',
+            ],
+            [
+                'key' => 'osm_havens',
+                'name' => __('Safe Havens & MRT Transit'),
+                'status' => 'active',
+                'status_label' => __('Ready (No Key)'),
+                'count' => SafeHaven::count(),
+                'last_synced' => Cache::get('nightlife:sync:osm_havens_at') ?? Cache::get('nightlife:sync:osm_transit_at'),
+                'sync_target' => 'osm_havens',
+            ],
+            [
+                'key' => 'open_meteo',
+                'name' => __('Open-Meteo Weather & AQI'),
+                'status' => config('nightlife.live_environment_enabled', true) ? 'active' : 'disabled',
+                'status_label' => config('nightlife.live_environment_enabled', true) ? __('Active (No Key)') : __('Disabled'),
+                'count' => null,
+                'last_synced' => Cache::get('nightlife:sync:env_at'),
+                'sync_target' => null,
+            ],
+            [
+                'key' => 'news_rss',
+                'name' => __('Dhaka News RSS Advisories'),
+                'status' => 'active',
+                'status_label' => config('nightlife.live_news_enabled', false) ? __('Scheduled (Hourly)') : __('Manual / Ready'),
+                'count' => NewsIncident::active()->count(),
+                'last_synced' => Cache::get('nightlife:sync:news_at'),
+                'sync_target' => 'news',
+            ],
+            [
+                'key' => 'gemini',
+                'name' => __('Google Gemini AI'),
+                'status' => filled(config('services.gemini.key')) ? 'active' : 'missing_key',
+                'status_label' => filled(config('services.gemini.key')) ? __('Active') : __('Fallback (Missing Key)'),
+                'count' => $aiUsage['total'] ?? 0,
+                'last_synced' => null,
+                'sync_target' => null,
+            ],
+            [
+                'key' => 'ors',
+                'name' => __('OpenRouteService Routing'),
+                'status' => filled(config('services.ors.key')) ? 'active' : 'missing_key',
+                'status_label' => filled(config('services.ors.key')) ? __('Active') : __('Missing Key'),
+                'count' => null,
+                'last_synced' => null,
+                'sync_target' => null,
+            ],
+            [
+                'key' => 'tomtom',
+                'name' => __('TomTom Live Traffic'),
+                'status' => filled(config('services.tomtom.key')) ? 'active' : 'missing_key',
+                'status_label' => filled(config('services.tomtom.key')) ? __('Active') : __('Missing Key'),
+                'count' => null,
+                'last_synced' => Cache::get('nightlife:sync:traffic_at'),
+                'sync_target' => null,
+            ],
+            [
+                'key' => 'google_places',
+                'name' => __('Google Places Enricher'),
+                'status' => filled(config('services.google_places.key')) ? 'active' : 'missing_key',
+                'status_label' => filled(config('services.google_places.key')) ? __('Active') : __('Missing Key'),
+                'count' => Venue::whereNotNull('google_place_id')->count(),
+                'last_synced' => Cache::get('nightlife:sync:google_places_at'),
+                'sync_target' => 'google_places',
+            ],
+        ];
+
         return view('admin.dashboard', compact(
             'reportCounts', 'totalReports', 'reportsByCategory', 'trendFilled',
             'venueCount', 'pendingVenues', 'scoreDistribution', 'hotspots',
             'totalUsers', 'activeUsersWeek', 'newUsersWeek', 'bannedUsers',
             'pendingReports', 'avgResolutionHours', 'recentActions',
             'evaluation', 'evalFrom', 'evalTo', 'evalCategory', 'evalSource', 'aiUsage', 'registeredOwners', 'ownersAwaitingVerification', 'pendingClaims', 'pendingTakedowns',
-            'pendingAppeals', 'openFlags', 'recentAuditEntries', 'ownerSafetyEdits'
+            'pendingAppeals', 'openFlags', 'recentAuditEntries', 'ownerSafetyEdits', 'liveIntegrations'
         ));
     }
 }

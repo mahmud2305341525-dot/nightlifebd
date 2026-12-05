@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\Event;
 use App\Services\GeocodingService;
+use App\Services\LiveEnvironmentService;
+use App\Services\LiveTrafficService;
 use App\Services\RouteService;
 use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 
 class RouteController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, LiveEnvironmentService $environment, LiveTrafficService $traffic)
     {
         $toLat = $request->input('to_lat', $request->input('dest_lat'));
         $toLng = $request->input('to_lng', $request->input('dest_lng'));
@@ -49,7 +52,34 @@ class RouteController extends Controller
             'buckets' => TimeBucket::labels(),
             'bucket' => TimeBucket::current(),
             'event' => $event,
+            'environment' => $environment->dhakaSnapshot(),
+            'trafficEnabled' => $traffic->isConfigured(),
         ]);
+    }
+
+    public function trafficTile(int $z, int $x, int $y, LiveTrafficService $traffic)
+    {
+        if (! $traffic->isConfigured() || $z < 0 || $z > 19 || $x < 0 || $y < 0) {
+            abort(404);
+        }
+
+        try {
+            $res = Http::timeout(4)->get(
+                sprintf('https://api.tomtom.com/traffic/map/4/tile/flow/relative0/%d/%d/%d.png', $z, $x, $y),
+                ['key' => config('services.tomtom.key')]
+            );
+
+            if (! $res->successful()) {
+                return response('', 204);
+            }
+
+            return response($res->body(), 200, [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'public, max-age=180',
+            ]);
+        } catch (\Throwable) {
+            return response('', 204);
+        }
     }
 
     public function geocodeAssist(Request $request, GeocodingService $geocoder)

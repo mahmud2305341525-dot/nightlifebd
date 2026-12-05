@@ -6,7 +6,12 @@
                 <div class="flex justify-between items-start gap-3">
                     <div>
                         <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $venue->name }}</h1>
-                        <p class="text-slate-500 dark:text-slate-400">{{ ucfirst($venue->category) }} · {{ $venue->area }} · {{ str_repeat('৳', $venue->price_tier) }}</p>
+                        <p class="text-slate-500 dark:text-slate-400">
+                            {{ ucfirst($venue->category) }} · {{ $venue->area }} · {{ str_repeat('৳', max(1, (int) ($venue->price_tier ?? 2))) }}
+                            @if ($venue->avg_cost_bdt)
+                                · {{ __('~৳:cost/person', ['cost' => number_format($venue->avg_cost_bdt)]) }}
+                            @endif
+                        </p>
                     </div>
                     <div class="flex items-center gap-2">
                         @auth
@@ -51,19 +56,38 @@
                     <div class="mt-2 flex flex-wrap gap-1">@foreach ($venue->tagList() as $t)<span class="text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-full px-2 py-0.5">{{ $t }}</span>@endforeach</div>
                 @endif
 
-                {{-- Average Rating --}}
-                @if ($avgRating)
-                    <div class="mt-3 flex items-center gap-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2 w-fit">
-                        <span class="text-amber-500 text-lg font-bold">★ {{ number_format($avgRating, 1) }}</span>
-                        <span class="text-sm text-slate-600 dark:text-slate-300">{{ __(':count review(s)', ['count' => $reviewCount]) }}</span>
+                {{-- Average Rating (Community or External) --}}
+                @if ($avgRating || $venue->external_rating)
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                        @if ($avgRating)
+                            <div class="flex items-center gap-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2 w-fit">
+                                <span class="text-amber-500 text-lg font-bold">★ {{ number_format($avgRating, 1) }}</span>
+                                <span class="text-sm text-slate-600 dark:text-slate-300">{{ __(':count review(s)', ['count' => $reviewCount]) }}</span>
+                            </div>
+                        @endif
+                        @if ($venue->external_rating)
+                            <div class="flex items-center gap-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 w-fit text-xs">
+                                <span class="text-amber-500 font-bold">★ {{ number_format($venue->external_rating, 1) }}</span>
+                                <span class="text-slate-600 dark:text-slate-300">{{ __('External rating') }} ({{ number_format($venue->external_rating_count ?? 0) }})</span>
+                            </div>
+                        @endif
                     </div>
                 @endif
 
                 <ul class="mt-4 grid grid-cols-2 gap-1 text-sm text-slate-700 dark:text-slate-300">
-                    <li>🕐 {{ __('Hours') }}: {{ $venue->opens_at ? substr($venue->opens_at, 0, 5) : '-' }} - {{ $venue->closes_at ? substr($venue->closes_at, 0, 5) : '-' }}</li>
+                    <li>🕐 {{ __('Hours') }}: {{ $venue->opening_hours ?: ($venue->opens_at ? substr($venue->opens_at, 0, 5).' - '.substr($venue->closes_at ?? '', 0, 5) : '-') }}</li>
                     <li>💡 {{ __('Lighting') }}: {{ $venue->lighting !== null ? $venue->lighting.'/5' : __('Not yet verified') }}</li>
                     <li>🛡️ {{ __('Security guard') }}: {{ $venue->has_guard === null ? __('Not yet verified') : ($venue->has_guard ? __('Yes') : __('No')) }}</li>
                     <li>📹 CCTV: {{ $venue->has_cctv === null ? __('Not yet verified') : ($venue->has_cctv ? __('Yes') : __('No')) }}</li>
+                    @if ($venue->cuisine)
+                        <li>🍽️ {{ __('Cuisine') }}: {{ $venue->cuisine }}</li>
+                    @endif
+                    @if ($venue->phone)
+                        <li>📞 {{ __('Phone') }}: {{ $venue->phone }}</li>
+                    @endif
+                    @if ($venue->website && str_starts_with($venue->website, 'http'))
+                        <li class="col-span-2 truncate">🌐 {{ __('Website') }}: <a href="{{ $venue->website }}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 dark:text-indigo-400 underline">{{ $venue->website }}</a></li>
+                    @endif
                 </ul>
                 <div class="mt-4 flex flex-wrap gap-2 items-center">
                     <a href="{{ route('route.index', ['to_lat' => $venue->lat, 'to_lng' => $venue->lng, 'venue_name' => $venue->name]) }}"

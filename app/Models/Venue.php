@@ -19,15 +19,27 @@ class Venue extends Model
             'lat' => 'float',
             'lng' => 'float',
             'lighting' => 'integer',
+            'price_tier' => 'integer',
+            'avg_cost_bdt' => 'integer',
+            'external_rating' => 'float',
+            'external_rating_count' => 'integer',
             'has_cctv' => 'boolean',
             'has_guard' => 'boolean',
             'is_restricted' => 'boolean',
             'coach_tips' => 'array',
             'coach_at' => 'datetime',
+            'external_source_synced_at' => 'datetime',
         ];
     }
 
     public const CATEGORIES = ['cafe', 'rooftop', 'restaurant', 'eatery', 'event', 'lounge'];
+
+    public const PRICE_TIERS = [
+        1 => 'Budget (৳)',
+        2 => 'Mid (৳৳)',
+        3 => 'Upscale (৳৳৳)',
+        4 => 'Luxury (৳৳৳৳)',
+    ];
 
     protected static function booted(): void
     {
@@ -35,10 +47,19 @@ class Venue extends Model
             if ($venue->lighting !== null && ($venue->lighting < 1 || $venue->lighting > 5)) {
                 throw new \InvalidArgumentException('Lighting must be between 1 and 5');
             }
-            if ($venue->price_tier !== null && ($venue->price_tier < 1 || $venue->price_tier > 3)) {
-                throw new \InvalidArgumentException('Price tier must be between 1 and 3');
+            if ($venue->price_tier !== null && ($venue->price_tier < 1 || $venue->price_tier > 4)) {
+                throw new \InvalidArgumentException('Price tier must be between 1 and 4');
             }
         });
+    }
+
+    public function estimatedCostPerPerson(): int
+    {
+        if ($this->avg_cost_bdt && $this->avg_cost_bdt > 0) {
+            return (int) $this->avg_cost_bdt;
+        }
+
+        return (int) config('nightlife.tier_cost.'.($this->price_tier ?: 2), 700);
     }
 
     public function owner(): BelongsTo

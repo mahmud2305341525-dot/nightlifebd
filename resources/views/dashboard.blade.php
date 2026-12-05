@@ -6,6 +6,78 @@
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
+        {{-- Dhaka Tonight: Live Weather, Rain & AQI Card --}}
+        @if (!empty($liveEnvironment))
+            @php
+                $envAdv = $liveEnvironment['advisory'] ?? [];
+                $envColor = $envAdv['color'] ?? 'slate';
+                $envPillCls = match ($envColor) {
+                    'emerald' => 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+                    'amber' => 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+                    'rose' => 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+                    default => 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+                };
+            @endphp
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xl">🌦️</span>
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900 dark:text-slate-100">{{ __('Dhaka Tonight') }}</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Live weather, rain forecast & air quality') }}</p>
+                        </div>
+                    </div>
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded-full border {{ $envPillCls }}">
+                        {{ $envAdv['label'] ?? __('Unavailable') }}
+                    </span>
+                </div>
+
+                @if ($liveEnvironment['available'])
+                    @php
+                        $w = $liveEnvironment['weather'];
+                        $aq = $liveEnvironment['air_quality'];
+                    @endphp
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                        <div class="rounded-lg bg-slate-50 dark:bg-slate-800/70 p-2.5 border border-slate-100 dark:border-slate-700/60">
+                            <div class="text-slate-500 dark:text-slate-400">{{ __('Temperature') }}</div>
+                            <div class="font-bold text-sm text-slate-900 dark:text-slate-100 mt-0.5">
+                                {{ $w['temperature_c'] !== null ? $w['temperature_c'].'°C' : '—' }}
+                                <span class="font-normal text-slate-500">· {{ $w['condition_label'] }}</span>
+                            </div>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 dark:bg-slate-800/70 p-2.5 border border-slate-100 dark:border-slate-700/60">
+                            <div class="text-slate-500 dark:text-slate-400">{{ __('Rain Risk (6h)') }}</div>
+                            <div class="font-bold text-sm text-slate-900 dark:text-slate-100 mt-0.5">
+                                {{ $w['next_6h_precip_prob_pct'] !== null ? $w['next_6h_precip_prob_pct'].'%' : '—' }}
+                                @if ($w['wind_kmh'] !== null)
+                                    <span class="font-normal text-slate-500">· {{ $w['wind_kmh'] }} km/h</span>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 dark:bg-slate-800/70 p-2.5 border border-slate-100 dark:border-slate-700/60">
+                            <div class="text-slate-500 dark:text-slate-400">{{ __('Air Quality (US AQI)') }}</div>
+                            <div class="font-bold text-sm text-slate-900 dark:text-slate-100 mt-0.5">
+                                {{ $aq['us_aqi'] ?? '—' }}
+                                <span class="font-normal text-slate-500">· {{ $aq['category_label'] }}</span>
+                            </div>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 dark:bg-slate-800/70 p-2.5 border border-slate-100 dark:border-slate-700/60">
+                            <div class="text-slate-500 dark:text-slate-400">{{ __('Visibility / PM2.5') }}</div>
+                            <div class="font-bold text-sm text-slate-900 dark:text-slate-100 mt-0.5">
+                                {{ $w['visibility_m'] !== null ? number_format($w['visibility_m'] / 1000, 1).' km' : '—' }}
+                                @if ($aq['pm2_5'] !== null)
+                                    <span class="font-normal text-slate-500">· {{ $aq['pm2_5'] }} µg/m³</span>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300">ℹ️ {{ $envAdv['recommendation'] }}</p>
+                @else
+                    <p class="text-xs text-slate-500 dark:text-slate-400">{{ $envAdv['recommendation'] ?? __('Live weather and AQI updates are currently unavailable.') }}</p>
+                @endif
+            </div>
+        @endif
+
         {{-- Onboarding: Missing Emergency Contacts Welcome Card --}}
         @if ($contactCount === 0)
             <div class="rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/30 border-2 border-amber-300 dark:border-amber-700/80 p-5 shadow-sm space-y-3">
@@ -185,6 +257,46 @@
                 </div>
             </div>
             <p class="text-xs text-slate-400 dark:text-slate-500 mt-3">{{ __('Showing verified reports from the last 2 hours · auto-refreshes every 60 s') }}</p>
+        </div>
+
+        {{-- 📰 LIVE NEWS-SOURCED SAFETY ADVISORIES --}}
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 class="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                        <span>📰</span>
+                        <span>{{ __('Live Dhaka Safety Advisories') }}</span>
+                        <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800">{{ __('External News RSS') }}</span>
+                    </h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Public news-sourced advisories kept separate from verified community safety scores.') }}</p>
+                </div>
+                <a href="{{ route('heatmap.index') }}" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">{{ __('View on Heatmap') }} →</a>
+            </div>
+
+            @forelse ($newsAdvisories ?? [] as $news)
+                <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="font-semibold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300">{{ \App\Models\NewsIncident::categoryLabel($news->category) }}</span>
+                            @if ($news->area_name)
+                                <span class="text-slate-600 dark:text-slate-300 font-medium">📍 {{ $news->area_name }}</span>
+                            @endif
+                            <span class="text-slate-400 dark:text-slate-500">{{ $news->source_name }} · {{ $news->published_at?->diffForHumans() }}</span>
+                        </div>
+                        <a href="{{ $news->source_url }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline block truncate">
+                            {{ $news->title }}
+                        </a>
+                        @if ($news->summary)
+                            <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{{ $news->summary }}</p>
+                        @endif
+                    </div>
+                    <a href="{{ $news->source_url }}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800">
+                        {{ __('Source') }} ↗
+                    </a>
+                </div>
+            @empty
+                <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('No active news advisories cached yet.') }}</p>
+            @endforelse
         </div>
 
         {{-- My latest reports --}}

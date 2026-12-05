@@ -51,6 +51,10 @@ Route::get('/events/{event:slug}', [EventController::class, 'show'])->name('even
 Route::get('/route', [RouteController::class, 'index'])->name('route.index');
 Route::post('/route/compute', [RouteController::class, 'compute'])->middleware('throttle:20,1')->name('route.compute');
 Route::post('/route/geocode-assist', [RouteController::class, 'geocodeAssist'])->middleware('throttle:10,1')->name('route.geocode');
+Route::get('/api/traffic/tiles/{z}/{x}/{y}.png', [RouteController::class, 'trafficTile'])
+    ->whereNumber(['z', 'x', 'y'])
+    ->middleware('throttle:120,1')
+    ->name('api.traffic.tile');
 
 Route::get('/heatmap', [HeatmapController::class, 'index'])->name('heatmap.index');
 Route::get('/api/heat', [HeatmapController::class, 'data'])->middleware('throttle:60,1')->name('api.heat');
@@ -148,6 +152,7 @@ Route::middleware(['auth', 'not_banned', 'verified', 'partner_approved', 'role:v
 /* ---------- moderators ---------- */
 Route::middleware(['auth', 'not_banned', 'role:safety_admin|super_admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', Admin\DashboardController::class)->name('dashboard');
+    Route::post('/live-data/sync', [Admin\LiveDataSyncController::class, 'sync'])->middleware('throttle:6,1')->name('live-data.sync');
     Route::get('/system-health', [HealthController::class, 'details'])->name('health.details');
     Route::get('/venues', [Admin\VenueModerationController::class, 'index'])->name('venues');
     Route::post('/venues/{venue}/approve', [Admin\VenueModerationController::class, 'approve'])->name('venues.approve');
