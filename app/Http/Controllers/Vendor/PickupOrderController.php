@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
 use App\Models\VendorPickupOrder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -23,6 +24,43 @@ class PickupOrderController extends Controller
 
         return view('vendor.orders.index', [
             'profile' => $profile,
+            'orders' => $orders,
+        ]);
+    }
+
+    public function live(Request $request): JsonResponse
+    {
+        $profile = $request->user()->vendorProfile()->firstOrFail();
+
+        $activeCount = $profile->pickupOrders()
+            ->whereIn('status', ['queued', 'preparing', 'ready'])
+            ->count();
+
+        $orders = $profile->pickupOrders()
+            ->with('user:id,name')
+            ->orderByRaw("CASE status WHEN 'queued' THEN 1 WHEN 'preparing' THEN 2 WHEN 'ready' THEN 3 WHEN 'picked_up' THEN 4 ELSE 5 END")
+            ->latest()
+            ->limit(25)
+            ->get()
+            ->map(fn (VendorPickupOrder $order) => [
+                'id' => $order->id,
+                'token_code' => $order->token_code,
+                'customer_name' => $order->user?->name ?? __('Customer'),
+                'items' => $order->items_json ?? [],
+                'total_bdt' => $order->total_bdt,
+                'payment_method' => $order->payment_method,
+                'payment_method_label' => $order->paymentMethodLabel(),
+                'status' => $order->status,
+                'status_label' => $order->statusLabel(),
+                'estimated_minutes' => $order->estimated_minutes,
+                'notes' => $order->notes,
+                'created_at_human' => $order->created_at?->diffForHumans() ?? '',
+                'status_url' => route('vendor.orders.status', $order),
+            ])
+            ->values();
+
+        return response()->json([
+            'active_count' => $activeCount,
             'orders' => $orders,
         ]);
     }

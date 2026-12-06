@@ -1568,5 +1568,10 @@
     "e.g. Bihari Kebab — Bangla QR": "যেমন: বিহারী কাবাব — বাংলা কিউআর",
     "e.g. Less spicy, arriving in 10 min": "যেমন: ঝাল কম, ১০ মিনিটে আসছি",
     "Browser GPS requires HTTPS or http://127.0.0.1:8000 / localhost. Click the map to set A.": "ব্রাউজার জিপিএসের জন্য HTTPS বা http://127.0.0.1:8000 / localhost প্রয়োজন। ম্যাপে ক্লিক করে A নির্ধারণ করুন।",
-    "GPS unavailable": "জিপিএস পাওয়া যায়নি"
+    "GPS unavailable": "জিপিএস পাওয়া যায়নি",
+    "Active Queue": "সক্রিয় কিউ",
+    "Live Sync": "লাইভ সিঙ্ক",
+    "Tap any step to inspect": "বিস্তারিত দেখতে ধাপে ট্যাপ করুন",
+    "Turn-by-Turn Directions": "ধাপে ধাপে দিকনির্দেশনা",
+    "Your pickup token is READY!": "আপনার পিকআপ টোকেন প্রস্তুত!"
 }

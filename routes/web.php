@@ -168,6 +168,7 @@ Route::middleware(['auth', 'not_banned', 'not_vendor'])->group(function () {
     /* Quick Pickup Queue Tokens (regular user-only, verified) */
     Route::middleware('verified')->group(function () {
         Route::get('/my-pickups', [VendorPickupController::class, 'index'])->name('pickups.index');
+        Route::get('/my-pickups/live', [VendorPickupController::class, 'live'])->name('pickups.live');
         Route::patch('/my-pickups/{order}/cancel', [VendorPickupController::class, 'cancel'])->whereNumber('order')->name('pickups.cancel');
     });
 });
@@ -191,6 +192,7 @@ Route::prefix('vendor')->name('vendor.')->group(function () {
         Route::post('/live/stop', [Vendor\DashboardController::class, 'stopLive'])->name('live.stop');
 
         Route::get('/orders', [Vendor\PickupOrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/live', [Vendor\PickupOrderController::class, 'live'])->name('orders.live');
         Route::patch('/orders/{order}/status', [Vendor\PickupOrderController::class, 'updateStatus'])->whereNumber('order')->name('orders.status');
 
         Route::get('/menu', [Vendor\MenuController::class, 'index'])->name('menu.index');
