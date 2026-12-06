@@ -94,6 +94,7 @@ class RouteService
             $score = $this->scoreRoute($r['coords'], $data['incidents'], $data['dark_spots'], $data['havens']);
             $km = max(0.05, $r['distance'] / 1000);
             $riskPerKm = round(max(0, $score['risk']) / $km, 2);
+            $corridorHavens = $this->nearestCorridorHavens($r['coords'], $data['corridor_havens']);
 
             $durationS = (int) round($r['duration']);
             if ($mode === 'driving') {
@@ -115,6 +116,8 @@ class RouteService
                 'dark_spots' => $score['dark_spots'],
                 'havens' => $score['havens'],
                 'haven_list' => $score['haven_list'],
+                'corridor_havens' => $corridorHavens,
+                'steps' => $r['steps'] ?? [],
                 'coords' => array_map(fn ($c) => [round($c[1], 5), round($c[0], 5)], $r['coords']), // [lat,lng] for Leaflet
                 'evidence_count' => count($score['incident_ids']) + $score['dark_spots'] + $score['havens'],
             ];
@@ -138,6 +141,7 @@ class RouteService
             'fastest' => $fastest,
             'safest' => $safest,
             'well_lit' => $wellLit,
+            'corridor_havens' => $routes[$safest]['corridor_havens'] ?? [],
             'summary' => $this->summary($routes[$fastest], $routes[$safest], $fastest === $safest, $evidenceLevel),
             'tradeoff' => $this->tradeoff($routes, $fastest, $safest, $wellLit, $evidenceLevel),
             'confidence' => [
@@ -479,22 +483,82 @@ class RouteService
             ->get(['lat', 'lng'])->map(fn ($d) => ['lat' => $d->lat, 'lng' => $d->lng])->all();
 
         $havens = SafeHaven::whereBetween('lat', [$minLat, $maxLat])->whereBetween('lng', [$minLng, $maxLng])
-            ->get(['type', 'name', 'lat', 'lng'])->map(fn ($h) => ['type' => $h->type, 'name' => $h->name, 'lat' => $h->lat, 'lng' => $h->lng])->all();
+            ->get(['type', 'name', 'lat', 'lng', 'phone'])
+            ->map(fn ($h) => [
+                'type' => $h->type,
+                'name' => $h->name,
+                'lat' => $h->lat,
+                'lng' => $h->lng,
+                'address' => $h->phone ?: null,
+            ])->all();
+
+        $corridorHavens = SafeHaven::whereBetween('lat', [$minLat - 0.004, $maxLat + 0.004])
+            ->whereBetween('lng', [$minLng - 0.004, $maxLng + 0.004])
+            ->get(['type', 'name', 'lat', 'lng', 'phone'])
+            ->map(fn ($h) => [
+                'type' => $h->type,
+                'name' => $h->name,
+                'lat' => $h->lat,
+                'lng' => $h->lng,
+                'address' => $h->phone ?: ucfirst(str_replace('_', ' ', (string) $h->type)),
+            ])->all();
 
         return [
             'incidents' => $incidents,
             'dark_spots' => $dark,
             'havens' => $havens,
+            'corridor_havens' => $corridorHavens,
             'recent_incidents' => $recentCount,
             'stale_incidents' => $staleCount,
             'unverified_count' => $unverifiedCount,
         ];
     }
 
+    /**
+     * Collect up to 8 closest SafeHavens within 400m of a route polyline.
+     *
+     * @return list<array{name:string,type:string,lat:float,lng:float,address:string}>
+     */
+    public function nearestCorridorHavens(array $coords, array $havens, int $maxMeters = 400, int $limit = 8): array
+    {
+        if ($coords === [] || $havens === []) {
+            return [];
+        }
+
+        $pts = Geo::sample($coords, 50);
+        $matched = [];
+        foreach ($havens as $h) {
+            $dist = Geo::minDistance((float) $h['lat'], (float) $h['lng'], $pts);
+            if ($dist <= $maxMeters) {
+                $matched[] = [
+                    'name' => (string) ($h['name'] ?? ''),
+                    'type' => (string) ($h['type'] ?? 'police'),
+                    'lat' => (float) $h['lat'],
+                    'lng' => (float) $h['lng'],
+                    'address' => (string) ($h['address'] ?? ucfirst(str_replace('_', ' ', (string) ($h['type'] ?? 'help point')))),
+                    '_dist' => $dist,
+                ];
+            }
+        }
+
+        usort($matched, fn ($a, $b) => $a['_dist'] <=> $b['_dist']);
+
+        return array_map(
+            fn ($item) => [
+                'name' => $item['name'],
+                'type' => $item['type'],
+                'lat' => $item['lat'],
+                'lng' => $item['lng'],
+                'address' => $item['address'],
+            ],
+            array_slice($matched, 0, $limit)
+        );
+    }
+
     /** @return array{0:array,1:string} list of ['coords','distance','duration'] and the provider name */
     private function fetchAlternatives(float $fLat, float $fLng, float $tLat, float $tLng, string $mode = 'driving'): array
     {
-        $cacheKey = sprintf('route_geom_%s_%s_%s_%s_%s', $mode, round($fLat, 4), round($fLng, 4), round($tLat, 4), round($tLng, 4));
+        $cacheKey = sprintf('route_geom_v2_%s_%s_%s_%s_%s', $mode, round($fLat, 4), round($fLng, 4), round($tLat, 4), round($tLng, 4));
 
         return Cache::remember($cacheKey, now()->addMinutes(30), function () use ($fLat, $fLng, $tLat, $tLng, $mode) {
             return $this->fetchFromProviders($fLat, $fLng, $tLat, $tLng, $mode);
@@ -523,6 +587,7 @@ class RouteService
                 $res = Http::timeout(10)->withHeaders(['Authorization' => config('services.ors.key')])
                     ->post($endpoint, [
                         'coordinates' => [[$fLng, $fLat], [$tLng, $tLat]],
+                        'instructions' => true,
                         'alternative_routes' => ['target_count' => 3, 'share_factor' => 0.6, 'weight_factor' => 1.6],
                     ]);
 
@@ -531,10 +596,24 @@ class RouteService
                     $out = [];
                     foreach ($features as $f) {
                         if (isset($f['geometry']['coordinates']) && is_array($f['geometry']['coordinates']) && count($f['geometry']['coordinates']) > 0) {
+                            $coords = $f['geometry']['coordinates'];
+                            $steps = [];
+                            foreach (($f['properties']['segments'][0]['steps'] ?? []) as $step) {
+                                $wpIdx = isset($step['way_points'][0]) ? (int) $step['way_points'][0] : null;
+                                $pt = ($wpIdx !== null && isset($coords[$wpIdx])) ? $coords[$wpIdx] : null;
+                                $steps[] = [
+                                    'instruction' => (string) ($step['instruction'] ?? ''),
+                                    'distance_m' => (int) round((float) ($step['distance'] ?? 0)),
+                                    'duration_s' => (int) round((float) ($step['duration'] ?? 0)),
+                                    'lat' => $pt !== null ? round((float) $pt[1], 5) : null,
+                                    'lng' => $pt !== null ? round((float) $pt[0], 5) : null,
+                                ];
+                            }
                             $out[] = [
-                                'coords' => $f['geometry']['coordinates'],
-                                'distance' => (float) ($f['properties']['summary']['distance'] ?? Geo::pathLength($f['geometry']['coordinates'])),
+                                'coords' => $coords,
+                                'distance' => (float) ($f['properties']['summary']['distance'] ?? Geo::pathLength($coords)),
                                 'duration' => (float) ($f['properties']['summary']['duration'] ?? 0),
+                                'steps' => $steps,
                             ];
                         }
                     }
@@ -589,6 +668,7 @@ class RouteService
                                 'coords' => $r['geometry']['coordinates'],
                                 'distance' => $dist,
                                 'duration' => $dur,
+                                'steps' => [],
                             ];
                         }
                     }

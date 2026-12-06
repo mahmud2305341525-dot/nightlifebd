@@ -6,6 +6,8 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <meta name="theme-color" content="#0f172a">
         <title>{{ __('NightLifeBD Vendor Portal') }}</title>
+        <link rel="icon" type="image/x-icon" href="/favicon.ico">
+        <link rel="icon" type="image/png" href="/icons/icon-192.png">
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
@@ -69,8 +71,8 @@
                                 @foreach ($vendorNav as [$r, $label, $pattern, $badge])
                                     <a href="{{ route($r) }}" class="{{ $navClass(request()->routeIs($pattern)) }}">
                                         <span>{{ $label }}</span>
-                                        @if ($badge !== null && $badge > 0)
-                                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white">{{ $badge }}</span>
+                                        @if ($badge !== null)
+                                            <span @if ($r === 'vendor.orders.index') id="vendor-queue-badge" @endif class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white {{ $badge > 0 ? '' : 'hidden' }}">{{ $badge }}</span>
                                         @endif
                                     </a>
                                 @endforeach

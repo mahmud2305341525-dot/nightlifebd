@@ -1,4 +1,19 @@
 @component('layouts.vendor-guest')
+    {{-- Matching Account Type Switcher --}}
+    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 mb-5 text-xs font-bold" role="navigation" aria-label="{{ __('Account portal switcher') }}">
+        <a href="{{ route('login') }}"
+            class="py-2 px-3 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700/70 text-center flex items-center justify-center gap-1.5 transition">
+            <span>🌙</span>
+            <span>{{ __('Nightlife User / Venue Owner') }}</span>
+        </a>
+        <a href="{{ route('vendor.login') }}"
+            class="py-2 px-3 rounded-lg bg-amber-600 text-white shadow-sm text-center flex items-center justify-center gap-1.5"
+            aria-current="page">
+            <span>🛒</span>
+            <span>{{ __('Street Vendor Portal') }}</span>
+        </a>
+    </div>
+
     <div class="mb-5">
         <h1 class="text-lg font-bold text-slate-900 dark:text-slate-100">{{ __('Vendor Portal Sign In') }}</h1>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ __('Sign in to manage your live shift, BDT menu, flash deals, and event booths.') }}</p>

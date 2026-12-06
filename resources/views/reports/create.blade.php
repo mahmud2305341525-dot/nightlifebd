@@ -76,8 +76,8 @@
             <div>
                 <label class="text-sm font-medium text-slate-800 dark:text-slate-200">{{ __('Mark the place on the map (click)') }}</label>
                 <div id="map" style="height:260px" class="mt-1 rounded-lg border border-slate-300 dark:border-slate-700 z-0"></div>
-                <input type="hidden" name="lat" id="lat" value="{{ old('lat') }}">
-                <input type="hidden" name="lng" id="lng" value="{{ old('lng') }}">
+                <input type="hidden" name="lat" id="lat" value="{{ old('lat', request('lat')) }}">
+                <input type="hidden" name="lng" id="lng" value="{{ old('lng', request('lng')) }}">
             </div>
 
             {{-- Photo Evidence Upload --}}
@@ -125,7 +125,13 @@
                 marker = L.marker([la, ln]).addTo(map);
                 lat.value = la; lng.value = ln;
             }
-            if (lat.value && lng.value) setPoint(parseFloat(lat.value), parseFloat(lng.value));
+            if (lat.value && lng.value) {
+                const initLat = parseFloat(lat.value), initLng = parseFloat(lng.value);
+                if (Number.isFinite(initLat) && Number.isFinite(initLng)) {
+                    setPoint(initLat, initLng);
+                    map.setView([initLat, initLng], 16);
+                }
+            }
             map.on('click', e => setPoint(e.latlng.lat, e.latlng.lng));
             document.getElementById('venue_id').addEventListener('change', e => {
                 const o = e.target.selectedOptions[0];

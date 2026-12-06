@@ -44,8 +44,11 @@ if %ERRORLEVEL% equ 0 (
         php -r "try { $p=new PDO('mysql:host=127.0.0.1;port=3306','root',''); $p->exec('CREATE DATABASE IF NOT EXISTS nightlifebd CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'); } catch (Exception $e) {}"
         php artisan migrate --force >nul 2>&1
     ) else (
-        echo [INFO] MySQL not detected. Falling back to pre-seeded embedded SQLite database...
+        echo [INFO] MySQL not detected. Using SQLite database at database\database.sqlite...
+        if not exist "database\database.sqlite" type nul > "database\database.sqlite"
         php -r "file_put_contents('.env', preg_replace(['/DB_CONNECTION=mysql/', '/DB_DATABASE=.*/'], ['DB_CONNECTION=sqlite', 'DB_DATABASE=database/database.sqlite'], file_get_contents('.env')));"
+        php artisan migrate --force >nul 2>&1
+        php artisan db:seed --class=AdminSeeder --force >nul 2>&1
     )
 )
 

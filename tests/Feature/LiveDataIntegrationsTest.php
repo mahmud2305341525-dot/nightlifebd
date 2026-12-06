@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\NewsIncident;
+use App\Models\SafeHaven;
 use App\Models\Venue;
 use App\Services\LiveEnvironmentService;
 use App\Services\LiveNewsIncidentService;
@@ -558,5 +559,72 @@ XML;
         $this->get(route('route.index'))
             ->assertOk()
             ->assertSee('<meta name="nl-map-tiles" content="0">', false);
+    }
+
+    public function test_route_compute_includes_corridor_havens_and_turn_by_turn_steps(): void
+    {
+        Cache::flush();
+        config(['services.ors.key' => 'fake-ors-steps-key', 'services.tomtom.key' => '']);
+
+        SafeHaven::create([
+            'type' => 'police',
+            'name' => 'Banani Police Corridor Station',
+            'lat' => 23.7926,
+            'lng' => 90.4079,
+            'phone' => '999',
+        ]);
+        SafeHaven::create([
+            'type' => 'hospital',
+            'name' => 'Far Away Hospital',
+            'lat' => 23.8600,
+            'lng' => 90.4900,
+            'phone' => '10666',
+        ]);
+
+        Http::fake([
+            'https://api.heigit.org/openrouteservice/v2/directions/*' => Http::response([
+                'features' => [[
+                    'geometry' => [
+                        'coordinates' => [
+                            [90.4078, 23.7925],
+                            [90.3910, 23.7700],
+                            [90.3742, 23.7461],
+                        ],
+                    ],
+                    'properties' => [
+                        'summary' => ['distance' => 6200.0, 'duration' => 540.0],
+                        'segments' => [[
+                            'steps' => [
+                                [
+                                    'instruction' => 'Head south on Kemal Ataturk Ave',
+                                    'distance' => 1250.4,
+                                    'duration' => 140.0,
+                                    'way_points' => [0, 1],
+                                ],
+                                [
+                                    'instruction' => 'Turn right onto Satmasjid Rd',
+                                    'distance' => 4949.6,
+                                    'duration' => 400.0,
+                                    'way_points' => [1, 2],
+                                ],
+                            ],
+                        ]],
+                    ],
+                ]],
+            ], 200),
+        ]);
+
+        $res = $this->postJson(route('route.compute'), [
+            'from_lat' => 23.7925,
+            'from_lng' => 90.4078,
+            'to_lat' => 23.7461,
+            'to_lng' => 90.3742,
+            'bucket' => 'night',
+            'mode' => 'driving',
+        ])->assertOk();
+
+        $res->assertJsonFragment(['name' => 'Banani Police Corridor Station', 'type' => 'police', 'address' => '999'])
+            ->assertJsonMissing(['name' => 'Far Away Hospital'])
+            ->assertJsonFragment(['instruction' => 'Head south on Kemal Ataturk Ave', 'distance_m' => 1250, 'lat' => 23.7925, 'lng' => 90.4078]);
     }
 }

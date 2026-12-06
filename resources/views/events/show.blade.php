@@ -491,12 +491,6 @@
                 const routeLabels = { fastest: @json(__('Fastest')), safest: @json(__('Safest')), well_lit: @json(__('Well-Lit')) };
                 const primaryRoute = NL.renderRoutes(cMap, d, cRouteLayers, cLayers, routeLabels, '.c-pareto-card');
 
-                // Safe havens along safest route
-                const safe = d.routes[d.safest];
-                (safe.haven_list || []).forEach(h => cLayers.push(
-                    L.circleMarker([h.lat, h.lng], { radius: 7, color: '#2563eb', fillColor: '#60a5fa', fillOpacity: .9 }).addTo(cMap).bindPopup(NL.esc(h.type + ': ' + h.name))
-                ));
-
                 // Fit map
                 if (primaryRoute && typeof primaryRoute.getBounds === 'function' && cMap) {
                     cMap.fitBounds(primaryRoute.getBounds(), { padding: [36, 36] });
