@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Event;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoDataSeeder;
+use Database\Seeders\EventSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -61,5 +63,19 @@ class Phase0ConfigurationTest extends TestCase
             ->assertOk()
             ->assertDontSee('Direct Reset Link')
             ->assertDontSee('demo_reset_link');
+    }
+
+    public function test_event_seeder_is_idempotent_across_all_five_categories(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        User::factory()->create(['email' => 'admin@nightlifebd.test']);
+
+        $this->seed(EventSeeder::class);
+        $this->seed(EventSeeder::class);
+
+        $this->assertSame(10, Event::count());
+        foreach (array_keys(Event::CATEGORIES) as $category) {
+            $this->assertSame(2, Event::where('category', $category)->count(), "Missing 2 events for {$category}");
+        }
     }
 }
