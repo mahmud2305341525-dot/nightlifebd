@@ -270,8 +270,40 @@
             }[g] || 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700');
 
             // Route highlight function
+            function renderStepsDrawer(key) {
+                const container = document.getElementById('steps-drawer');
+                if (!container || !routeData) return;
+                const idx = routeData[key];
+                const rt = idx !== undefined && idx !== null ? routeData.routes[idx] : null;
+                const steps = (rt && Array.isArray(rt.steps)) ? rt.steps : [];
+                if (!steps.length) {
+                    container.innerHTML = '';
+                    return;
+                }
+                const fmtDist = m => m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+                container.innerHTML = `<details class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
+                    <summary class="px-4 py-3 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/60 select-none">
+                        <span>🧭 ${@json(__('Turn-by-Turn Directions'))} (${steps.length})</span>
+                        <span class="text-[11px] font-normal text-indigo-600 dark:text-indigo-400">${@json(__('Tap any step to inspect'))}</span>
+                    </summary>
+                    <ol class="divide-y divide-slate-100 dark:divide-slate-800 max-h-64 overflow-y-auto text-xs">
+                        ${steps.map((s, i) => `
+                            <li class="px-4 py-2.5 flex items-start justify-between gap-3 ${s.lat != null ? 'cursor-pointer hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40' : ''}"
+                                ${s.lat != null ? `onclick="NL.focusStep(map, ${Number(s.lat)}, ${Number(s.lng)}, ${JSON.stringify(String(s.instruction || ''))}, layers)"` : ''}>
+                                <div class="flex items-start gap-2 min-w-0">
+                                    <span class="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">${i + 1}</span>
+                                    <span class="text-slate-700 dark:text-slate-200">${NL.esc(s.instruction)}</span>
+                                </div>
+                                <span class="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">${fmtDist(s.distance_m || 0)}</span>
+                            </li>
+                        `).join('')}
+                    </ol>
+                </details>`;
+            }
+
             function highlightRoute(key) {
                 NL.highlightRoute(routeLayers, key, '.pareto-card');
+                renderStepsDrawer(key);
             }
 
             document.getElementById('go').onclick = async () => {
@@ -287,13 +319,7 @@
                 const d = r.data; routeData = d; clear();
 
                 const routeLabels = { fastest: @json(__('Fastest')), safest: @json(__('Safest')), well_lit: @json(__('Well-Lit')) };
-                const primaryRoute = NL.renderRoutes(map, d, routeLayers, layers, routeLabels, '.pareto-card');
-
-                // Draw safe havens along safest route
-                const safe = d.routes[d.safest];
-                (safe.haven_list || []).forEach(h => layers.push(
-                    L.circleMarker([h.lat, h.lng], { radius: 7, color: '#2563eb', fillColor: '#60a5fa', fillOpacity: .9 }).addTo(map).bindPopup(NL.esc(h.type + ': ' + h.name))
-                ));
+                const primaryRoute = NL.renderRoutes(map, d, routeLayers, layers, routeLabels, '.pareto-card', key => renderStepsDrawer(key));
 
                 // Fit map to primary route
                 if (primaryRoute && typeof primaryRoute.getBounds === 'function') {
@@ -381,6 +407,7 @@
                     </div>`;
                 }
 
+                cardsHTML += `<div id="steps-drawer"></div>`;
                 cardsHTML += `<div class="text-xs text-slate-500 dark:text-slate-400 px-1">@lang('Routing by') ${NL.esc(d.source)}. @lang('Routes more than 30% longer than the fastest are never recommended.')</div>`;
                 res.innerHTML = cardsHTML;
 

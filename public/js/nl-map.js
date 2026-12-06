@@ -207,6 +207,94 @@ NL.map = function (id, center, zoom, opts) {
         });
     };
 
+    m._nlDefaultView = { center: center || NL.DHAKA, zoom: zoom || 12 };
+    m._nlRouteBounds = null;
+
+    if (!options.hideUtils) {
+        const UtilsControl = L.Control.extend({
+            options: { position: 'topleft' },
+            onAdd: function () {
+                const bar = L.DomUtil.create('div', 'leaflet-bar leaflet-control nl-map-utils');
+                L.DomEvent.disableClickPropagation(bar);
+                L.DomEvent.disableScrollPropagation(bar);
+
+                const recenterBtn = L.DomUtil.create('a', '', bar);
+                recenterBtn.href = '#';
+                recenterBtn.setAttribute('role', 'button');
+                recenterBtn.title = 'Recenter route / map';
+                recenterBtn.setAttribute('aria-label', 'Recenter route / map');
+                recenterBtn.textContent = '⌖';
+                recenterBtn.addEventListener('click', e => {
+                    e.preventDefault();
+                    if (m._nlRouteBounds && typeof m._nlRouteBounds.isValid === 'function' && m._nlRouteBounds.isValid()) {
+                        m.fitBounds(m._nlRouteBounds, { padding: [36, 36] });
+                    } else {
+                        m.setView(m._nlDefaultView.center, m._nlDefaultView.zoom);
+                    }
+                });
+
+                const fsBtn = L.DomUtil.create('a', '', bar);
+                fsBtn.href = '#';
+                fsBtn.setAttribute('role', 'button');
+                fsBtn.title = 'Toggle fullscreen map';
+                fsBtn.setAttribute('aria-label', 'Toggle fullscreen map');
+                fsBtn.textContent = '⛶';
+
+                const syncSize = () => {
+                    [60, 260].forEach(delay => setTimeout(() => {
+                        m.invalidateSize();
+                        if (activeLayer && typeof activeLayer.getMaplibreMap === 'function') {
+                            const glMap = activeLayer.getMaplibreMap();
+                            if (glMap) {
+                                try { glMap.resize(); } catch (err) { /* ignore */ }
+                            }
+                        }
+                    }, delay));
+                };
+
+                const updateFsUi = isFs => {
+                    fsBtn.textContent = isFs ? '✕' : '⛶';
+                    document.body.style.overflow = isFs ? 'hidden' : '';
+                    syncSize();
+                };
+
+                fsBtn.addEventListener('click', async e => {
+                    e.preventDefault();
+                    const container = m.getContainer();
+                    if (document.fullscreenElement === container) {
+                        try { await document.exitFullscreen(); } catch (err) { container.classList.remove('nl-map-fs'); }
+                        updateFsUi(false);
+                        return;
+                    }
+                    if (container.classList.contains('nl-map-fs')) {
+                        container.classList.remove('nl-map-fs');
+                        updateFsUi(false);
+                        return;
+                    }
+                    if (typeof container.requestFullscreen === 'function') {
+                        try {
+                            await container.requestFullscreen();
+                            updateFsUi(true);
+                            return;
+                        } catch (err) { /* fall back to CSS fullscreen */ }
+                    }
+                    container.classList.add('nl-map-fs');
+                    updateFsUi(true);
+                });
+
+                document.addEventListener('fullscreenchange', () => {
+                    const container = m.getContainer();
+                    if (document.fullscreenElement !== container && !container.classList.contains('nl-map-fs')) {
+                        updateFsUi(false);
+                    }
+                });
+
+                return bar;
+            }
+        });
+        new UtilsControl().addTo(m);
+    }
+
     if (!options.hideSwitcher) {
         const SwitcherControl = L.Control.extend({
             options: { position: 'topright' },
@@ -283,6 +371,53 @@ NL.routePalette = {
     safest: { inner: '#10b981', casing: '#064e3b', weight: 6, casingWeight: 10 },
 };
 
+NL.renderCorridorHavens = function (map, havens, layers) {
+    if (!Array.isArray(havens) || !havens.length) return;
+    const iconMeta = {
+        police: { emoji: '🛡️', cls: '', label: 'Police Station' },
+        hospital: { emoji: '✚', cls: 'is-hospital', label: '24/7 Hospital' },
+        pharmacy: { emoji: '💊', cls: 'is-pharmacy', label: '24/7 Pharmacy' },
+        transit_hub: { emoji: '🚇', cls: 'is-transit', label: 'MRT / Transit Hub' },
+    };
+
+    havens.forEach(h => {
+        const meta = iconMeta[h.type] || { emoji: '🛡️', cls: '', label: h.type || 'Safe Haven' };
+        const icon = L.divIcon({
+            className: '',
+            html: `<div class="nl-haven-pin ${meta.cls}" title="${NL.esc(h.name)}">${meta.emoji}</div>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+            popupAnchor: [0, -12]
+        });
+        const popup = `<div class="text-xs space-y-0.5">
+            <div class="font-bold text-slate-100">${meta.emoji} ${NL.esc(h.name)}</div>
+            <div class="text-indigo-300 font-semibold">${NL.esc(meta.label)}</div>
+            ${h.address ? `<div class="text-slate-300">${NL.esc(h.address)}</div>` : ''}
+        </div>`;
+        layers.push(L.marker([h.lat, h.lng], { icon }).addTo(map).bindPopup(popup));
+    });
+};
+
+NL.focusStep = function (map, lat, lng, instruction, layers) {
+    if (!map || lat == null || lng == null) return;
+    if (map._nlStepMarker && map.hasLayer(map._nlStepMarker)) {
+        map.removeLayer(map._nlStepMarker);
+    }
+    map.setView([lat, lng], Math.max(map.getZoom(), 16), { animate: true });
+    const icon = L.divIcon({
+        className: '',
+        html: '<div class="nl-step-pulse"></div>',
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+    });
+    const mkr = L.marker([lat, lng], { icon }).addTo(map);
+    if (instruction) {
+        mkr.bindPopup(`<div class="text-xs font-semibold">${NL.esc(instruction)}</div>`).openPopup();
+    }
+    map._nlStepMarker = mkr;
+    if (Array.isArray(layers)) layers.push(mkr);
+};
+
 NL.highlightRoute = function (routeLayers, key, cardSelector) {
     Object.entries(routeLayers).forEach(([k, entry]) => {
         const active = k === key;
@@ -300,6 +435,10 @@ NL.highlightRoute = function (routeLayers, key, cardSelector) {
             });
             if (active) entry.line.bringToFront();
         }
+        if (entry.flow) {
+            entry.flow.setStyle({ opacity: active ? 0.9 : 0 });
+            if (active) entry.flow.bringToFront();
+        }
         if (entry.pill) {
             const el = entry.pill.getElement();
             if (el) el.style.opacity = active ? '1' : '0.45';
@@ -316,7 +455,7 @@ NL.highlightRoute = function (routeLayers, key, cardSelector) {
     }
 };
 
-NL.renderRoutes = function (map, d, routeLayers, layers, routeLabels, cardSelector) {
+NL.renderRoutes = function (map, d, routeLayers, layers, routeLabels, cardSelector, onSelect) {
     // 1. Background alternative routes
     (d.routes || []).forEach((rt, i) => {
         if (i === d.fastest || i === d.safest || i === d.well_lit || !rt.coords || !rt.coords.length) return;
@@ -355,9 +494,23 @@ NL.renderRoutes = function (map, d, routeLayers, layers, routeLabels, cardSelect
             lineJoin: 'round'
         }).addTo(map);
 
+        const flow = L.polyline(rt.coords, {
+            color: '#a7f3d0',
+            weight: 2.5,
+            opacity: isDefault ? 0.9 : 0,
+            dashArray: '8 12',
+            className: 'nl-route-flow',
+            interactive: false,
+            lineCap: 'round',
+            lineJoin: 'round'
+        }).addTo(map);
+
         const labelText = (routeLabels && routeLabels[key]) || key;
         line.bindPopup(labelText);
-        line.on('click', () => NL.highlightRoute(routeLayers, key, cardSelector));
+        line.on('click', () => {
+            NL.highlightRoute(routeLayers, key, cardSelector);
+            if (typeof onSelect === 'function') onSelect(key);
+        });
 
         let pill = null;
         const isDominatedDup = !isDefault && (idx === d.safest || seenIndices.has(idx));
@@ -365,8 +518,8 @@ NL.renderRoutes = function (map, d, routeLayers, layers, routeLabels, cardSelect
             seenIndices.add(idx);
             const mid = rt.coords[Math.floor(rt.coords.length / 2)];
             if (mid) {
-                const dur = Math.round(Number(rt.duration_min || 0));
-                const dist = Number(rt.distance_km || 0).toFixed(1);
+                const dur = Math.round(rt.duration_min != null ? Number(rt.duration_min) : (Number(rt.duration_s || 0) / 60));
+                const dist = (rt.distance_km != null ? Number(rt.distance_km) : (Number(rt.distance_m || 0) / 1000)).toFixed(1);
                 pill = L.tooltip({
                     permanent: true,
                     direction: 'center',
@@ -383,20 +536,31 @@ NL.renderRoutes = function (map, d, routeLayers, layers, routeLabels, cardSelect
         routeLayers[key] = {
             casing,
             line,
+            flow,
             pill,
             weight: pal.weight,
             casingWeight: pal.casingWeight,
             getBounds: () => line.getBounds()
         };
-        layers.push(casing, line);
+        layers.push(casing, line, flow);
     });
 
-    // 3. Highlight safest initially if present
+    // 3. Corridor safe havens along the safest/selected route
+    const havens = Array.isArray(d.corridor_havens) && d.corridor_havens.length
+        ? d.corridor_havens
+        : ((d.routes[d.safest] && d.routes[d.safest].corridor_havens) || (d.routes[d.safest] && d.routes[d.safest].haven_list) || []);
+    NL.renderCorridorHavens(map, havens, layers);
+
+    // 4. Highlight safest initially & cache route bounds for Recenter utility button
+    const primary = routeLayers.safest || routeLayers.fastest || null;
     if (routeLayers.safest) {
         NL.highlightRoute(routeLayers, 'safest', cardSelector);
     }
+    if (primary && typeof primary.getBounds === 'function') {
+        map._nlRouteBounds = primary.getBounds();
+    }
 
-    return routeLayers.safest || routeLayers.fastest || null;
+    return primary;
 };
 
 NL.popupText = function (text) {

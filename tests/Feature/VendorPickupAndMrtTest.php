@@ -320,4 +320,78 @@ class VendorPickupAndMrtTest extends TestCase
         $this->assertGreaterThanOrEqual(2, VendorProfile::where('accepts_bangla_qr', true)->count());
         $this->assertSame(1, VendorPickupOrder::where('token_code', 'PKP-1001')->count());
     }
+
+    public function test_live_pickup_sync_endpoints_enforce_strict_firewall_and_return_scoped_json(): void
+    {
+        $customerA = User::factory()->create(['email_verified_at' => now()]);
+        $customerA->syncRoles(['user']);
+
+        $customerB = User::factory()->create(['email_verified_at' => now()]);
+        $customerB->syncRoles(['user']);
+
+        $partner = User::factory()->create(['email_verified_at' => now()]);
+        $partner->syncRoles(['user', 'venue_partner']);
+
+        [$vendorUserA, $profileA] = $this->createLiveVendor('Live Sync Cart A');
+        [$vendorUserB, $profileB] = $this->createLiveVendor('Live Sync Cart B');
+
+        $itemA = VendorMenuItem::create([
+            'vendor_profile_id' => $profileA->id,
+            'name' => 'Beef Kebab Plate',
+            'price_bdt' => 120,
+            'is_available' => true,
+        ]);
+        $itemB = VendorMenuItem::create([
+            'vendor_profile_id' => $profileB->id,
+            'name' => 'Tandoori Tea',
+            'price_bdt' => 60,
+            'is_available' => true,
+        ]);
+
+        $orderA = VendorPickupOrder::create([
+            'vendor_profile_id' => $profileA->id,
+            'user_id' => $customerA->id,
+            'token_code' => 'PKP-7001',
+            'items_json' => [['item_id' => $itemA->id, 'name' => $itemA->name, 'price_bdt' => 120, 'qty' => 1, 'line_total_bdt' => 120]],
+            'total_bdt' => 120,
+            'payment_method' => 'pay_at_stall',
+            'status' => 'preparing',
+            'estimated_minutes' => 8,
+        ]);
+
+        VendorPickupOrder::create([
+            'vendor_profile_id' => $profileB->id,
+            'user_id' => $customerB->id,
+            'token_code' => 'PKP-7002',
+            'items_json' => [['item_id' => $itemB->id, 'name' => $itemB->name, 'price_bdt' => 60, 'qty' => 2, 'line_total_bdt' => 120]],
+            'total_bdt' => 120,
+            'payment_method' => 'bangla_qr',
+            'status' => 'queued',
+        ]);
+
+        // Consumer /my-pickups/live returns only customerA's token
+        $this->actingAs($customerA)
+            ->getJson(route('pickups.live'))
+            ->assertOk()
+            ->assertJsonCount(1, 'orders')
+            ->assertJsonFragment(['token_code' => 'PKP-7001', 'status' => 'preparing', 'estimated_minutes' => 8])
+            ->assertJsonMissing(['token_code' => 'PKP-7002']);
+
+        // Vendor blocked from consumer /my-pickups/live (403 JSON + redirect browser)
+        $this->actingAs($vendorUserA)->getJson(route('pickups.live'))->assertForbidden();
+        $this->actingAs($vendorUserA)->get(route('pickups.live'))->assertRedirect(route('vendor.dashboard'));
+
+        // Vendor /vendor/orders/live returns only vendorA's orders + active_count
+        $this->actingAs($vendorUserA)
+            ->getJson(route('vendor.orders.live'))
+            ->assertOk()
+            ->assertJsonPath('active_count', 1)
+            ->assertJsonCount(1, 'orders')
+            ->assertJsonFragment(['id' => $orderA->id, 'token_code' => 'PKP-7001'])
+            ->assertJsonMissing(['token_code' => 'PKP-7002']);
+
+        // Regular user and venue_partner blocked from /vendor/orders/live
+        $this->actingAs($customerA)->getJson(route('vendor.orders.live'))->assertForbidden();
+        $this->actingAs($partner)->getJson(route('vendor.orders.live'))->assertForbidden();
+    }
 }
