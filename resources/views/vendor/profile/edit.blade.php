@@ -1,7 +1,14 @@
 @component('layouts.vendor')
     @slot('header')
-        <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ __('Vendor Stall Profile & Password') }}</h1>
-        <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Update your cart details, safety badges, or rotate your vendor account password.') }}</p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ __('Vendor Stall Profile & Password') }}</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Update your cart details, safety badges, or rotate your vendor account password.') }}</p>
+            </div>
+            <a href="{{ route('vendor.counter-kit') }}" class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold shadow-sm transition">
+                🖨️ {{ __('Counter QR Kit') }}
+            </a>
+        </div>
     @endslot
 
     @php
@@ -60,7 +67,10 @@
             </div>
 
             <div class="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3 text-xs">
-                <h3 class="font-bold text-sm text-slate-900 dark:text-slate-100">💳 {{ __('Bangla QR Digital Counter') }}</h3>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-bold text-sm text-slate-900 dark:text-slate-100">💳 {{ __('Bangla QR Digital Counter') }}</h3>
+                    <a href="{{ route('vendor.counter-kit') }}" class="text-xs font-bold text-amber-700 dark:text-amber-400 hover:underline">🖨️ {{ __('Open Printable Counter QR Kit') }} →</a>
+                </div>
                 <label class="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
                     <input type="checkbox" name="accepts_bangla_qr" value="1" @checked(old('accepts_bangla_qr', $profile->accepts_bangla_qr)) class="rounded text-emerald-600">
                     <span>{{ __('Bangla QR Accepted') }}</span>

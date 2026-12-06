@@ -190,7 +190,9 @@ Route::prefix('vendor')->name('vendor.')->group(function () {
         Route::get('/dashboard', [Vendor\DashboardController::class, 'index'])->name('dashboard');
         Route::get('/live', [Vendor\DashboardController::class, 'live'])->name('live');
         Route::post('/live/start', [Vendor\DashboardController::class, 'startLive'])->name('live.start');
+        Route::patch('/live/status', [Vendor\DashboardController::class, 'updateLiveStatus'])->name('live.status');
         Route::post('/live/stop', [Vendor\DashboardController::class, 'stopLive'])->name('live.stop');
+        Route::get('/counter-kit', [Vendor\DashboardController::class, 'counterKit'])->name('counter-kit');
 
         Route::get('/orders', [Vendor\PickupOrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/live', [Vendor\PickupOrderController::class, 'live'])->name('orders.live');
