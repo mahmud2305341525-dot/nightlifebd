@@ -595,25 +595,16 @@
                 if (!cA) {
                     const statusTxt = document.getElementById('c-status-txt');
                     if (statusTxt) statusTxt.textContent = @json(__('Acquiring your location via GPS…'));
-                    if (navigator.geolocation) {
-                        navigator.geolocation.getCurrentPosition(
-                            p => {
-                                setConcertA(p.coords.latitude, p.coords.longitude);
-                                runConcertRouteCompute();
-                            },
-                            () => {
-                                // Sensible Dhaka starting point fallback so safe routes are displayed immediately!
-                                setConcertA(23.7806, 90.4075);
-                                const statusTxt = document.getElementById('c-status-txt');
-                                if (statusTxt) statusTxt.textContent = @json(__('Auto-selected starting location. Click map or "My location" to adjust.'));
-                                runConcertRouteCompute();
-                            },
-                            { enableHighAccuracy: true, timeout: 3500 }
-                        );
-                    } else {
-                        setConcertA(23.7806, 90.4075);
+                    NL.locate().then(p => {
+                        setConcertA(p.coords?.latitude ?? p.lat, p.coords?.longitude ?? p.lng);
                         runConcertRouteCompute();
-                    }
+                    }).catch(() => {
+                        // Sensible Dhaka starting point fallback so safe routes are displayed immediately!
+                        setConcertA(23.7806, 90.4075);
+                        const statusTxt = document.getElementById('c-status-txt');
+                        if (statusTxt) statusTxt.textContent = @json(__('Auto-selected starting location. Click map or "My location" to adjust.'));
+                        runConcertRouteCompute();
+                    });
                 } else if (!cHasComputed) {
                     runConcertRouteCompute();
                 }
@@ -626,13 +617,13 @@
                 const btnWalk = document.getElementById('btn-c-mode-walking');
 
                 if (btnGps) {
-                    btnGps.onclick = () => {
-                        if (navigator.geolocation) {
-                            navigator.geolocation.getCurrentPosition(
-                                p => { setConcertA(p.coords.latitude, p.coords.longitude); runConcertRouteCompute(); },
-                                err => alert(@json(__('GPS failed: ')) + err.message),
-                                { enableHighAccuracy: true, timeout: 8000 }
-                            );
+                    btnGps.onclick = async () => {
+                        try {
+                            const p = await NL.locate();
+                            setConcertA(p.lat, p.lng);
+                            runConcertRouteCompute();
+                        } catch (err) {
+                            alert(@json(__('GPS failed: ')) + (err?.message || 'unavailable'));
                         }
                     };
                 }
