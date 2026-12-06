@@ -1,4 +1,4 @@
-/* NightLifeBD map helpers (Google Maps-style TomTom Night / HD Street / Satellite Hybrid + safe route UI) */
+/* NightLifeBD map helpers (OpenFreeMap WebGL vector Fiord Night / Liberty Street + Esri Satellite Hybrid & raster fallback) */
 window.NL = window.NL || {};
 NL.DHAKA = [23.7806, 90.4075];
 NL.colors = { safe: '#16a34a', moderate: '#d97706', caution: '#dc2626', unrated: '#64748b' };
@@ -8,36 +8,64 @@ NL.hasTomTomTiles = function () {
     return meta ? meta.content === '1' : false;
 };
 
-NL.createLayerWithFallback = function (primaryUrl, primaryOpts, fallbackUrl, fallbackOpts) {
-    if (!NL.hasTomTomTiles()) {
-        return L.tileLayer(fallbackUrl, fallbackOpts);
+NL.supportsVectorMaps = function () {
+    if (typeof L === 'undefined' || typeof L.maplibreGL !== 'function' || typeof maplibregl === 'undefined') {
+        return false;
     }
-
-    const group = L.layerGroup();
-    const primary = L.tileLayer(primaryUrl, primaryOpts);
-    let errors = 0;
-    let switched = false;
-
-    primary.on('tileerror', function () {
-        if (switched) {
-            return;
-        }
-        errors += 1;
-        if (errors >= 2) {
-            switched = true;
-            group.removeLayer(primary);
-            L.tileLayer(fallbackUrl, fallbackOpts).addTo(group);
-        }
-    });
-
-    primary.addTo(group);
-    return group;
+    try {
+        const canvas = document.createElement('canvas');
+        return !!(window.WebGLRenderingContext && (
+            canvas.getContext('webgl2')
+            || canvas.getContext('webgl')
+            || canvas.getContext('experimental-webgl')
+        ));
+    } catch (e) {
+        return false;
+    }
 };
 
-NL.createBaseViews = function () {
-    const perfOpts = { updateWhenIdle: true, keepBuffer: 2 };
+NL.polishNightVectorStyle = function (glMap) {
+    if (!glMap || !glMap.getStyle() || !glMap.getLayer('highway_major_inner')) {
+        return;
+    }
+    const setPaint = (id, prop, val) => {
+        try {
+            if (glMap.getLayer(id)) {
+                glMap.setPaintProperty(id, prop, val);
+            }
+        } catch (e) { /* ignore incompatible layer properties */ }
+    };
+
+    // Subtle building footprints at zoom 12+
+    setPaint('building', 'fill-color', '#1a2742');
+    setPaint('building', 'fill-opacity', 0.52);
+
+    // Clear luminous midnight navigation road hierarchy
+    setPaint('highway_motorway_casing', 'line-color', '#364d73');
+    setPaint('highway_motorway_inner', 'line-color', '#6384b8');
+    setPaint('highway_motorway_subtle', 'line-color', 'rgba(99, 132, 184, 0.5)');
+
+    setPaint('highway_major_casing', 'line-color', '#283956');
+    setPaint('highway_major_inner', 'line-color', '#4f6b99');
+    setPaint('highway_major_subtle', 'line-color', 'rgba(79, 107, 153, 0.48)');
+
+    setPaint('highway_minor', 'line-color', '#3b5173');
+    setPaint('highway_path', 'line-color', '#2c3e5a');
+
+    // Crisp road & Dhaka neighborhood labels with dark halo
+    ['highway_name_other', 'highway_ref', 'place_town', 'place_city', 'place_city_large'].forEach(id => {
+        setPaint(id, 'text-color', '#e2e8f0');
+        setPaint(id, 'text-halo-color', '#0b1120');
+        setPaint(id, 'text-halo-width', 1.5);
+    });
+    setPaint('place_suburb', 'text-color', '#cbd5e1');
+    setPaint('place_suburb', 'text-halo-color', '#0b1120');
+};
+
+NL.createRasterFallbackViews = function (paneName) {
+    const perfOpts = { updateWhenIdle: true, keepBuffer: 2, pane: paneName || 'tilePane' };
     return {
-        night: L.layerGroup([
+        night: () => L.layerGroup([
             L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', Object.assign({
                 maxZoom: 20,
                 maxNativeZoom: 16,
@@ -49,12 +77,12 @@ NL.createBaseViews = function () {
                 zIndex: 2
             }, perfOpts))
         ]),
-        street: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', Object.assign({
+        street: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', Object.assign({
             maxZoom: 20,
             maxNativeZoom: 18,
             attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors'
         }, perfOpts)),
-        satellite: L.layerGroup([
+        satellite: () => L.layerGroup([
             L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', Object.assign({
                 maxZoom: 20,
                 maxNativeZoom: 18,
@@ -74,35 +102,104 @@ NL.createBaseViews = function () {
     };
 };
 
+NL.createBaseViewFactories = function (paneName, onVectorError) {
+    const raster = NL.createRasterFallbackViews(paneName);
+    const useVector = NL.supportsVectorMaps();
+
+    const makeVectorLayer = (styleUrl, isNight) => {
+        const glLayer = L.maplibreGL({
+            style: styleUrl,
+            interactive: false,
+            pane: paneName || 'tilePane'
+        });
+
+        glLayer.getAttribution = function () {
+            return '&copy; <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+        };
+
+        const origOnAdd = glLayer.onAdd;
+        glLayer.onAdd = function (map) {
+            origOnAdd.call(this, map);
+            const glMap = this.getMaplibreMap();
+            if (!glMap) return;
+
+            let failed = false;
+            glMap.once('style.load', () => {
+                if (isNight) {
+                    NL.polishNightVectorStyle(glMap);
+                }
+                try { glMap.resize(); } catch (e) { /* ignore */ }
+            });
+            glMap.on('error', err => {
+                if (failed) return;
+                // Only fall back to raster if the style itself fails to load, not minor glyph/tile blips
+                if (err && err.error && /style|Failed to fetch/i.test(String(err.error.message || '')) && typeof onVectorError === 'function') {
+                    failed = true;
+                    onVectorError(isNight ? 'night' : 'street');
+                }
+            });
+        };
+
+        return glLayer;
+    };
+
+    return {
+        night: () => useVector ? makeVectorLayer('https://tiles.openfreemap.org/styles/fiord', true) : raster.night(),
+        street: () => useVector ? makeVectorLayer('https://tiles.openfreemap.org/styles/liberty', false) : raster.street(),
+        satellite: raster.satellite
+    };
+};
+
+NL.createBaseViews = function () {
+    const raster = NL.createRasterFallbackViews('tilePane');
+    return {
+        night: raster.night(),
+        street: raster.street(),
+        satellite: raster.satellite()
+    };
+};
+
 NL.tileLayer = function () {
-    return NL.createBaseViews().night;
+    return NL.createRasterFallbackViews('tilePane').night();
 };
 
 NL.map = function (id, center, zoom, opts) {
     const options = opts || {};
-    const m = L.map(id).setView(center || NL.DHAKA, zoom || 12);
-    const views = NL.createBaseViews();
+    const m = L.map(id, {
+        minZoom: options.minZoom != null ? options.minZoom : 3,
+        maxZoom: options.maxZoom != null ? options.maxZoom : 20
+    }).setView(center || NL.DHAKA, zoom || 12);
+
+    // Keep WebGL/raster base layers strictly below Traffic (tilePane: 200), Heatmap/Routes (400), Markers (600), and Pills (650)
+    const basePane = m.createPane('nlBasePane');
+    basePane.style.zIndex = '150';
+
+    const rasterFallbacks = NL.createRasterFallbackViews('nlBasePane');
+    const viewFactories = NL.createBaseViewFactories('nlBasePane', failedKey => {
+        if (failedKey !== activeKey) return;
+        if (activeLayer && m.hasLayer(activeLayer)) {
+            m.removeLayer(activeLayer);
+        }
+        activeLayer = rasterFallbacks[failedKey]().addTo(m);
+    });
 
     let saved = 'night';
     try {
         const stored = localStorage.getItem('nl_map_style');
-        if (stored && views[stored]) saved = stored;
+        if (stored && viewFactories[stored]) saved = stored;
     } catch (e) { /* storage disabled */ }
 
-    let activeKey = (options.style && views[options.style]) ? options.style : saved;
-    let activeLayer = views[activeKey].addTo(m);
+    let activeKey = (options.style && viewFactories[options.style]) ? options.style : saved;
+    let activeLayer = viewFactories[activeKey]().addTo(m);
     const switcherButtons = {};
 
     m.nlSetStyle = function (key) {
-        if (!views[key] || key === activeKey) return;
+        if (!viewFactories[key] || key === activeKey) return;
         if (activeLayer && m.hasLayer(activeLayer)) {
             m.removeLayer(activeLayer);
         }
         activeKey = key;
-        activeLayer = views[key].addTo(m);
-        if (typeof activeLayer.bringToBack === 'function') {
-            activeLayer.bringToBack();
-        }
+        activeLayer = viewFactories[key]().addTo(m);
         try { localStorage.setItem('nl_map_style', key); } catch (e) { /* ignore */ }
         Object.entries(switcherButtons).forEach(([k, btn]) => {
             btn.classList.toggle('is-active', k === key);
@@ -142,7 +239,15 @@ NL.map = function (id, center, zoom, opts) {
         new SwitcherControl().addTo(m);
     }
 
-    setTimeout(() => m.invalidateSize(), 200);
+    setTimeout(() => {
+        m.invalidateSize();
+        if (activeLayer && typeof activeLayer.getMaplibreMap === 'function') {
+            const glMap = activeLayer.getMaplibreMap();
+            if (glMap) {
+                try { glMap.resize(); } catch (e) { /* ignore */ }
+            }
+        }
+    }, 200);
     return m;
 };
 
