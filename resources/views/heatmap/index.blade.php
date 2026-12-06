@@ -294,7 +294,7 @@
             trafficBtn.addEventListener('click', () => {
                 trafficOn = !trafficOn;
                 if (trafficOn) {
-                    if (!trafficLayer) trafficLayer = L.tileLayer('/api/traffic/tiles/{z}/{x}/{y}.png', { opacity: 0.75, maxZoom: 19 });
+                    if (!trafficLayer) trafficLayer = L.tileLayer('/api/traffic/tiles/{z}/{x}/{y}.png', { opacity: 0.75, maxZoom: 19, updateWhenIdle: true, keepBuffer: 1 });
                     trafficLayer.addTo(map);
                     trafficBtn.textContent = '🚦 ' + @json(__('Live Traffic')) + ': ' + @json(__('On'));
                 } else {

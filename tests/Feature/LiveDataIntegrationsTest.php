@@ -520,7 +520,8 @@ XML;
 
         $street = $this->get('/api/map-tiles/basic/main/13/6152/3585.png')
             ->assertOk()
-            ->assertHeader('Content-Type', 'image/png');
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeaderMissing('Set-Cookie');
         $this->assertSame('STREET_512_PNG', $street->getContent());
 
         // Cached hit should not issue a second upstream HTTP request.
