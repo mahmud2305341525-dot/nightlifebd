@@ -30,7 +30,13 @@ use App\Http\Controllers\VendorPickupController;
 use App\Http\Controllers\VenueClaimController;
 use App\Http\Controllers\VenueController;
 use App\Http\Middleware\EnsureDemoMode;
+use App\Http\Middleware\SetLocale;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /* ---------- public ---------- */
 Route::get('/health/live', [HealthController::class, 'live'])->name('health.live');
@@ -62,17 +68,26 @@ Route::middleware('not_vendor')->group(function () {
     Route::post('/route/compute', [RouteController::class, 'compute'])->middleware('throttle:20,1')->name('route.compute');
     Route::post('/route/geocode-assist', [RouteController::class, 'geocodeAssist'])->middleware('throttle:10,1')->name('route.geocode');
 });
-Route::get('/api/traffic/tiles/{z}/{x}/{y}.png', [RouteController::class, 'trafficTile'])
-    ->whereNumber(['z', 'x', 'y'])
-    ->middleware('throttle:240,1')
-    ->name('api.traffic.tile');
+Route::withoutMiddleware([
+    StartSession::class,
+    ShareErrorsFromSession::class,
+    ValidateCsrfToken::class,
+    EncryptCookies::class,
+    AddQueuedCookiesToResponse::class,
+    SetLocale::class,
+])->group(function () {
+    Route::get('/api/traffic/tiles/{z}/{x}/{y}.png', [RouteController::class, 'trafficTile'])
+        ->whereNumber(['z', 'x', 'y'])
+        ->middleware('throttle:240,1')
+        ->name('api.traffic.tile');
 
-Route::get('/api/map-tiles/{layer}/{style}/{z}/{x}/{y}.png', [RouteController::class, 'mapTile'])
-    ->whereIn('layer', ['basic', 'hybrid', 'labels'])
-    ->whereIn('style', ['main', 'night'])
-    ->whereNumber(['z', 'x', 'y'])
-    ->middleware('throttle:240,1')
-    ->name('api.map.tile');
+    Route::get('/api/map-tiles/{layer}/{style}/{z}/{x}/{y}.png', [RouteController::class, 'mapTile'])
+        ->whereIn('layer', ['basic', 'hybrid', 'labels'])
+        ->whereIn('style', ['main', 'night'])
+        ->whereNumber(['z', 'x', 'y'])
+        ->middleware('throttle:240,1')
+        ->name('api.map.tile');
+});
 
 Route::get('/heatmap', [HeatmapController::class, 'index'])->name('heatmap.index');
 Route::get('/api/heat', [HeatmapController::class, 'data'])->middleware('throttle:60,1')->name('api.heat');

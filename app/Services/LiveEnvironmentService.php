@@ -112,7 +112,7 @@ class LiveEnvironmentService
     private function fetchWeather(float $lat, float $lng): ?array
     {
         try {
-            $res = Http::timeout(4)->get('https://api.open-meteo.com/v1/forecast', [
+            $res = Http::connectTimeout(2)->timeout(4)->get('https://api.open-meteo.com/v1/forecast', [
                 'latitude' => round($lat, 4),
                 'longitude' => round($lng, 4),
                 'current' => 'temperature_2m,apparent_temperature,precipitation_probability,rain,weather_code,visibility,wind_speed_10m',
@@ -158,7 +158,7 @@ class LiveEnvironmentService
     private function fetchAirQuality(float $lat, float $lng): ?array
     {
         try {
-            $res = Http::timeout(4)->get('https://air-quality-api.open-meteo.com/v1/air-quality', [
+            $res = Http::connectTimeout(2)->timeout(4)->get('https://air-quality-api.open-meteo.com/v1/air-quality', [
                 'latitude' => round($lat, 4),
                 'longitude' => round($lng, 4),
                 'current' => 'us_aqi,pm2_5,pm10',

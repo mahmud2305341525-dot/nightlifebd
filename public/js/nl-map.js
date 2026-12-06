@@ -35,31 +35,41 @@ NL.createLayerWithFallback = function (primaryUrl, primaryOpts, fallbackUrl, fal
 };
 
 NL.createBaseViews = function () {
+    const perfOpts = { updateWhenIdle: true, keepBuffer: 2 };
     return {
-        night: NL.createLayerWithFallback(
-            '/api/map-tiles/basic/night/{z}/{x}/{y}.png',
-            { maxZoom: 19, attribution: '&copy; TomTom' },
-            'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-            { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles &copy; Esri' }
-        ),
-        street: NL.createLayerWithFallback(
-            '/api/map-tiles/basic/main/{z}/{x}/{y}.png',
-            { tileSize: 512, zoomOffset: -1, maxZoom: 19, maxNativeZoom: 18, attribution: '&copy; TomTom' },
-            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-            { maxZoom: 19, attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors' }
-        ),
+        night: L.layerGroup([
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', Object.assign({
+                maxZoom: 20,
+                maxNativeZoom: 16,
+                attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, OpenStreetMap contributors'
+            }, perfOpts)),
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', Object.assign({
+                maxZoom: 20,
+                maxNativeZoom: 16,
+                zIndex: 2
+            }, perfOpts))
+        ]),
+        street: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', Object.assign({
+            maxZoom: 20,
+            maxNativeZoom: 18,
+            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors'
+        }, perfOpts)),
         satellite: L.layerGroup([
-            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-                maxZoom: 19,
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', Object.assign({
+                maxZoom: 20,
                 maxNativeZoom: 18,
                 attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
-            }),
-            NL.createLayerWithFallback(
-                '/api/map-tiles/hybrid/main/{z}/{x}/{y}.png',
-                { maxZoom: 19, zIndex: 2, attribution: '&copy; TomTom' },
-                'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-                { maxZoom: 19, zIndex: 2 }
-            )
+            }, perfOpts)),
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', Object.assign({
+                maxZoom: 20,
+                maxNativeZoom: 18,
+                zIndex: 2
+            }, perfOpts)),
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', Object.assign({
+                maxZoom: 20,
+                maxNativeZoom: 18,
+                zIndex: 3
+            }, perfOpts))
         ])
     };
 };

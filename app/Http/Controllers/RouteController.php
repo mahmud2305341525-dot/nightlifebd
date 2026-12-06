@@ -66,17 +66,29 @@ class RouteController extends Controller
             abort(404);
         }
 
+        $cacheKey = "tomtom_traffic_tile:{$z}:{$x}:{$y}";
+        $cached = Cache::get($cacheKey);
+        if (is_string($cached) && $cached !== '') {
+            return response($cached, 200, [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'public, max-age=180',
+            ]);
+        }
+
         try {
-            $res = Http::timeout(4)->get(
+            $res = Http::connectTimeout(2)->timeout(4)->get(
                 sprintf('https://api.tomtom.com/traffic/map/4/tile/flow/relative0/%d/%d/%d.png', $z, $x, $y),
                 ['key' => config('services.tomtom.key')]
             );
 
-            if (! $res->successful()) {
+            if (! $res->successful() || $res->body() === '') {
                 return response('', 204);
             }
 
-            return response($res->body(), 200, [
+            $body = $res->body();
+            Cache::put($cacheKey, $body, now()->addMinutes(2));
+
+            return response($body, 200, [
                 'Content-Type' => 'image/png',
                 'Cache-Control' => 'public, max-age=180',
             ]);
@@ -112,7 +124,7 @@ class RouteController extends Controller
         }
 
         try {
-            $res = Http::timeout(5)->get(
+            $res = Http::connectTimeout(2)->timeout(4)->get(
                 sprintf('https://api.tomtom.com/map/1/tile/%s/%s/%d/%d/%d.png', $layer, $style, $z, $x, $y),
                 $query
             );
