@@ -58,6 +58,10 @@
                            class="rounded-lg border border-white/30 hover:border-white/60 active:scale-95 px-6 py-3 font-semibold transition-all duration-150">
                             {{ __('Create free account') }}
                         </a>
+                        <a href="{{ route('vendor.login') }}"
+                           class="rounded-lg border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 active:scale-95 px-5 py-3 font-semibold transition-all duration-150">
+                            🛒 {{ __('Vendor Portal') }}
+                        </a>
                     @endguest
                 </div>
             </div>

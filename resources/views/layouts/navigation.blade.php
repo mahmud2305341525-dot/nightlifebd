@@ -125,6 +125,7 @@
                         </x-slot>
                     </x-dropdown>
                 @else
+                    <a href="{{ route('vendor.login') }}" class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition">🛒 {{ __('Vendor Login') }}</a>
                     <a href="{{ route('login') }}" class="{{ $linkClass(false) }}">{{ __('Log in') }}</a>
                     <a href="{{ route('register') }}" class="px-3 py-2 rounded-md text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-500">{{ __('Register') }}</a>
                 @endauth
@@ -184,6 +185,7 @@
         @else
             <a href="{{ route('login') }}" class="block {{ $linkClass(false) }}">{{ __('Log in') }}</a>
             <a href="{{ route('register') }}" class="block {{ $linkClass(false) }}">{{ __('Register') }}</a>
+            <a href="{{ route('vendor.login') }}" class="block px-3 py-2 rounded-md text-sm font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40">🛒 {{ __('Vendor Login') }}</a>
         @endauth
         <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
             <button type="button" onclick="toggleNightMode()" class="px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 font-medium transition cursor-pointer">
