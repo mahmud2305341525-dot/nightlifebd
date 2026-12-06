@@ -211,31 +211,31 @@
                         </div>
 
                         {{-- Controls: Starting Point & Mode --}}
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-1">
                             <div>
-                                <div class="font-semibold text-slate-800 dark:text-slate-200 mb-1 flex items-center justify-between">
+                                <div class="font-semibold text-slate-800 dark:text-slate-200 mb-2 flex items-center justify-between gap-2">
                                     <span>A · {{ __('Your Starting Location') }}</span>
-                                    <span id="c-start-txt" class="text-[10px] text-slate-400 font-mono"></span>
+                                    <span id="c-start-txt" class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-[11px] font-mono text-slate-600 dark:text-slate-300 tabular-nums">--</span>
                                 </div>
                                 <div class="flex gap-2">
-                                    <button id="btn-c-gps" type="button" class="flex-1 py-1.5 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg font-semibold transition flex items-center justify-center gap-1">
+                                    <button id="btn-c-gps" type="button" class="flex-1 py-1.5 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg font-semibold transition flex items-center justify-center gap-1.5">
                                         <span>📍</span> <span>{{ __('My location') }}</span>
                                     </button>
-                                    <button id="btn-c-map" type="button" class="flex-1 py-1.5 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg font-semibold transition flex items-center justify-center gap-1">
+                                    <button id="btn-c-map" type="button" class="flex-1 py-1.5 px-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg font-semibold transition flex items-center justify-center gap-1.5">
                                         <span>🗺️</span> <span>{{ __('Click on map') }}</span>
                                     </button>
                                 </div>
                             </div>
 
                             <div>
-                                <div class="font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                                <div class="font-semibold text-slate-800 dark:text-slate-200 mb-2">
                                     {{ __('Travel Mode') }}
                                 </div>
                                 <div class="grid grid-cols-2 gap-2">
-                                    <button type="button" id="btn-c-mode-driving" class="py-1.5 px-3 rounded-lg font-semibold border border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center gap-1 transition">
+                                    <button type="button" id="btn-c-mode-driving" class="py-1.5 px-3 rounded-lg font-semibold border border-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center gap-1.5 transition">
                                         <span>🚗</span> <span>{{ __('Driving') }}</span>
                                     </button>
-                                    <button type="button" id="btn-c-mode-walking" class="py-1.5 px-3 rounded-lg font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-1 transition">
+                                    <button type="button" id="btn-c-mode-walking" class="py-1.5 px-3 rounded-lg font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-1.5 transition">
                                         <span>🚶</span> <span>{{ __('Walking') }}</span>
                                     </button>
                                 </div>
@@ -243,13 +243,13 @@
                         </div>
 
                         {{-- Status Notification --}}
-                        <div id="c-status" class="text-xs text-indigo-600 dark:text-indigo-400 font-medium flex items-center gap-2">
+                        <div id="c-status" class="text-xs text-indigo-600 dark:text-indigo-400 font-medium flex items-center gap-2 pt-0.5">
                             <span>📡</span>
                             <span id="c-status-txt">{{ __('Click "Find Safe Routes Here" to calculate.') }}</span>
                         </div>
 
                         {{-- Interactive Map --}}
-                        <div id="c-map" style="height: 380px" class="rounded-xl border border-slate-300 dark:border-slate-700 z-0"></div>
+                        <div id="c-map" style="height: 400px" class="rounded-2xl border border-slate-300 dark:border-slate-700/80 z-0 shadow-sm"></div>
 
                         {{-- Pareto Cards / Results --}}
                         <div id="c-results" class="space-y-3 pt-1"></div>
@@ -418,13 +418,6 @@
             let cRouteLayers = {};
             let cHasComputed = false;
 
-            const cIcon = (c, t) => L.divIcon({
-                className: '',
-                html: `<div style="background:${c};color:#fff;width:26px;height:26px;border-radius:50%;text-align:center;line-height:26px;font-weight:700;border:2px solid #fff;box-shadow:0 1px 4px #0006">${t}</div>`,
-                iconSize: [26, 26],
-                iconAnchor: [13, 13]
-            });
-
             const cGradeCls = g => ({
                 A: 'bg-green-100 dark:bg-green-950/60 text-green-800 dark:text-green-300 border-green-300 dark:border-green-800',
                 B: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
@@ -438,8 +431,8 @@
             function initConcertMap() {
                 if (cMap) return;
                 cMap = NL.map('c-map', [eventDest.lat, eventDest.lng], 13);
-                cmB = L.marker(cB, { icon: cIcon('#dc2626', 'B') }).addTo(cMap)
-                    .bindPopup(`<strong>${NL.esc(eventDest.name)}</strong><br><span class="text-xs text-slate-500">${NL.esc(eventDest.address)}</span>`);
+                cmB = L.marker(cB, { icon: NL.destPin(eventDest.name) }).addTo(cMap)
+                    .bindPopup(`<strong>${NL.esc(eventDest.name)}</strong><br><span class="text-xs text-slate-300">${NL.esc(eventDest.address)}</span>`);
 
                 cMap.on('click', e => {
                     if (cPicking === 'A') {
@@ -453,7 +446,7 @@
             function setConcertA(lat, lng) {
                 cA = [lat, lng];
                 if (cmA && cMap) cMap.removeLayer(cmA);
-                if (cMap) cmA = L.marker(cA, { icon: cIcon('#2563eb', 'A') }).addTo(cMap);
+                if (cMap) cmA = L.marker(cA, { icon: NL.startPin(@json(__('Your Starting Location'))) }).addTo(cMap);
                 const txt = document.getElementById('c-start-txt');
                 if (txt) txt.textContent = lat.toFixed(4) + ', ' + lng.toFixed(4);
             }
@@ -466,17 +459,7 @@
             }
 
             function highlightConcertRoute(key) {
-                Object.entries(cRouteLayers).forEach(([k, ll]) => {
-                    ll.forEach(l => {
-                        l.setStyle({ opacity: k === key ? 0.95 : 0.25, weight: k === key ? 7 : 3 });
-                        if (k === key) l.bringToFront();
-                    });
-                });
-                document.querySelectorAll('.c-pareto-card').forEach(c => {
-                    c.classList.toggle('ring-2', c.dataset.key === key);
-                    c.classList.toggle('ring-indigo-500', c.dataset.key === key);
-                    c.classList.toggle('shadow-lg', c.dataset.key === key);
-                });
+                NL.highlightRoute(cRouteLayers, key, '.c-pareto-card');
             }
 
             async function runConcertRouteCompute() {
@@ -505,27 +488,8 @@
 
                 if (statusTxt) statusTxt.textContent = '✅ ' + (d.summary || @json(__('Safe routes calculated!')));
 
-                // Draw background routes
-                d.routes.forEach((rt, i) => {
-                    if (i === d.fastest || i === d.safest || i === d.well_lit) return;
-                    cLayers.push(L.polyline(rt.coords, { color: '#94a3b8', weight: 2, opacity: .3, dashArray: '6 8' }).addTo(cMap));
-                });
-
-                // Key routes
-                const routeColors = { fastest: '#64748b', safest: '#16a34a', well_lit: '#7c3aed' };
                 const routeLabels = { fastest: @json(__('Fastest')), safest: @json(__('Safest')), well_lit: @json(__('Well-Lit')) };
-
-                ['fastest', 'safest', 'well_lit'].forEach(key => {
-                    const idx = d[key];
-                    if (idx === undefined || idx === null) return;
-                    const rt = d.routes[idx];
-                    if (!rt) return;
-                    const color = routeColors[key];
-                    const pl = L.polyline(rt.coords, { color, weight: key === 'safest' ? 7 : 5, opacity: key === 'safest' ? 0.95 : 0.7 }).addTo(cMap).bindPopup(routeLabels[key]);
-                    if (!cRouteLayers[key]) cRouteLayers[key] = [];
-                    cRouteLayers[key].push(pl);
-                    cLayers.push(pl);
-                });
+                const primaryRoute = NL.renderRoutes(cMap, d, cRouteLayers, cLayers, routeLabels, '.c-pareto-card');
 
                 // Safe havens along safest route
                 const safe = d.routes[d.safest];
@@ -534,8 +498,9 @@
                 ));
 
                 // Fit map
-                const safeLine = cRouteLayers.safest?.[0];
-                if (safeLine && cMap) cMap.fitBounds(safeLine.getBounds(), { padding: [30, 30] });
+                if (primaryRoute && typeof primaryRoute.getBounds === 'function' && cMap) {
+                    cMap.fitBounds(primaryRoute.getBounds(), { padding: [36, 36] });
+                }
 
                 // Pareto cards
                 const t = d.tradeoff;
@@ -568,9 +533,9 @@
                 };
 
                 let cardsHTML = `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">`;
-                cardsHTML += buildCard('safest', t.safest, '#16a34a', '🛡️');
-                cardsHTML += buildCard('fastest', t.fastest, '#64748b', '⚡');
-                if (t.well_lit) cardsHTML += buildCard('well_lit', t.well_lit, '#7c3aed', '💡');
+                cardsHTML += buildCard('safest', t.safest, '#10b981', '🛡️');
+                cardsHTML += buildCard('fastest', t.fastest, '#3b82f6', '⚡');
+                if (t.well_lit) cardsHTML += buildCard('well_lit', t.well_lit, '#8b5cf6', '💡');
                 cardsHTML += `</div>`;
 
                 if (!t.same_route) {
@@ -595,25 +560,16 @@
                 if (!cA) {
                     const statusTxt = document.getElementById('c-status-txt');
                     if (statusTxt) statusTxt.textContent = @json(__('Acquiring your location via GPS…'));
-                    if (navigator.geolocation) {
-                        navigator.geolocation.getCurrentPosition(
-                            p => {
-                                setConcertA(p.coords.latitude, p.coords.longitude);
-                                runConcertRouteCompute();
-                            },
-                            () => {
-                                // Sensible Dhaka starting point fallback so safe routes are displayed immediately!
-                                setConcertA(23.7806, 90.4075);
-                                const statusTxt = document.getElementById('c-status-txt');
-                                if (statusTxt) statusTxt.textContent = @json(__('Auto-selected starting location. Click map or "My location" to adjust.'));
-                                runConcertRouteCompute();
-                            },
-                            { enableHighAccuracy: true, timeout: 3500 }
-                        );
-                    } else {
-                        setConcertA(23.7806, 90.4075);
+                    NL.locate().then(p => {
+                        setConcertA(p.coords?.latitude ?? p.lat, p.coords?.longitude ?? p.lng);
                         runConcertRouteCompute();
-                    }
+                    }).catch(() => {
+                        // Sensible Dhaka starting point fallback so safe routes are displayed immediately!
+                        setConcertA(23.7806, 90.4075);
+                        const statusTxt = document.getElementById('c-status-txt');
+                        if (statusTxt) statusTxt.textContent = @json(__('Auto-selected starting location. Click map or "My location" to adjust.'));
+                        runConcertRouteCompute();
+                    });
                 } else if (!cHasComputed) {
                     runConcertRouteCompute();
                 }
@@ -626,13 +582,13 @@
                 const btnWalk = document.getElementById('btn-c-mode-walking');
 
                 if (btnGps) {
-                    btnGps.onclick = () => {
-                        if (navigator.geolocation) {
-                            navigator.geolocation.getCurrentPosition(
-                                p => { setConcertA(p.coords.latitude, p.coords.longitude); runConcertRouteCompute(); },
-                                err => alert(@json(__('GPS failed: ')) + err.message),
-                                { enableHighAccuracy: true, timeout: 8000 }
-                            );
+                    btnGps.onclick = async () => {
+                        try {
+                            const p = await NL.locate();
+                            setConcertA(p.lat, p.lng);
+                            runConcertRouteCompute();
+                        } catch (err) {
+                            alert(@json(__('GPS failed: ')) + (err?.message || 'unavailable'));
                         }
                     };
                 }

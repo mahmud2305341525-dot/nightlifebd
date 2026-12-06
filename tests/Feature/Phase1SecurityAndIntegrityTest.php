@@ -82,7 +82,7 @@ class Phase1SecurityAndIntegrityTest extends TestCase
             $this->assertStringContainsString('Lighting', $e->getMessage());
         }
 
-        // Invalid price tier (> 3)
+        // Invalid price tier (> 4)
         try {
             Venue::create([
                 'name' => 'Invalid Price Tier Venue',
@@ -91,9 +91,9 @@ class Phase1SecurityAndIntegrityTest extends TestCase
                 'lat' => 23.75,
                 'lng' => 90.38,
                 'lighting' => 3,
-                'price_tier' => 4,
+                'price_tier' => 5,
             ]);
-            $this->fail('Expected InvalidArgumentException for price_tier > 3');
+            $this->fail('Expected InvalidArgumentException for price_tier > 4');
         } catch (\InvalidArgumentException $e) {
             $this->assertStringContainsString('Price tier', $e->getMessage());
         }

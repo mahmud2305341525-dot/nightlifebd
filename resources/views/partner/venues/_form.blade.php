@@ -6,10 +6,15 @@
             @foreach (\App\Models\Venue::CATEGORIES as $c)<option value="{{ $c }}" @selected(old('category', $v?->category) === $c)>{{ ucfirst($c) }}</option>@endforeach
         </select>
         <select name="price_tier" class="border-slate-300 rounded-md text-sm">
-            @foreach ([1 => 'Budget', 2 => 'Mid', 3 => 'High'] as $k => $l)<option value="{{ $k }}" @selected(old('price_tier', $v?->price_tier ?? 2) == $k)>{{ __($l) }}</option>@endforeach
+            @foreach (\App\Models\Venue::PRICE_TIERS as $k => $l)<option value="{{ $k }}" @selected(old('price_tier', $v?->price_tier ?? 2) == $k)>{{ __($l) }}</option>@endforeach
         </select>
     </div>
-    <input name="area" placeholder="{{ __('Area (e.g. Gulshan)') }}" class="border-slate-300 rounded-md w-full text-sm" value="{{ old('area', $v?->area) }}">
+    <div class="grid grid-cols-3 gap-3">
+        <input name="area" placeholder="{{ __('Area (e.g. Gulshan)') }}" class="border-slate-300 rounded-md w-full text-sm" value="{{ old('area', $v?->area) }}">
+        <input type="number" min="50" max="100000" name="avg_cost_bdt" placeholder="{{ __('Avg cost / person (BDT)') }}" class="border-slate-300 rounded-md w-full text-sm" value="{{ old('avg_cost_bdt', $v?->avg_cost_bdt) }}">
+        <input name="cuisine" placeholder="{{ __('Cuisine (e.g. Bengali, Cafe)') }}" class="border-slate-300 rounded-md w-full text-sm" value="{{ old('cuisine', $v?->cuisine) }}">
+    </div>
+    <input name="opening_hours" placeholder="{{ __('Opening hours text (e.g. Daily 12:00 PM - 12:00 AM)') }}" class="border-slate-300 rounded-md w-full text-sm" value="{{ old('opening_hours', $v?->opening_hours) }}">
     <div class="grid grid-cols-3 gap-3 items-end">
         <label class="text-xs">{{ __('Opens') }}<input type="time" name="opens_at" class="border-slate-300 rounded-md w-full text-sm" value="{{ old('opens_at', $v?->opens_at ? substr($v->opens_at, 0, 5) : '') }}"></label>
         <label class="text-xs">{{ __('Closes') }}<input type="time" name="closes_at" class="border-slate-300 rounded-md w-full text-sm" value="{{ old('closes_at', $v?->closes_at ? substr($v->closes_at, 0, 5) : '') }}"></label>

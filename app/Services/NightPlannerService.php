@@ -35,20 +35,38 @@ class NightPlannerService
         'coffee' => ['কফি', 'coffee', 'cafe', 'ক্যাফে'],
     ];
 
-    public function __construct(private GeminiService $gemini, private LocalAnalyzer $local) {}
+    private LiveEnvironmentService $environment;
+
+    public function __construct(
+        private GeminiService $gemini,
+        private LocalAnalyzer $local,
+        ?LiveEnvironmentService $environment = null,
+    ) {
+        $this->environment = $environment ?? app(LiveEnvironmentService::class);
+    }
 
     /**
      * @param  array{text?:string,budget?:?int,group?:?int,area?:?string,hour?:?int}  $in
-     * @return array{filters:array,plan:?array,candidates:int,source:string,warning:?string}
+     * @return array{filters:array,plan:?array,candidates:int,source:string,warning:?string,environment:?array,environment_warning:?string}
      */
     public function plan(array $in, bool $adult): array
     {
         $filters = $this->extractFilters($in);
         $bucket = TimeBucket::fromHour($filters['hour']);
-        $candidates = $this->retrieve($filters, $bucket, $adult);
+        $env = $this->environment->dhakaSnapshot();
+        $indoorPreferred = (bool) ($env['available'] && ($env['advisory']['indoor_recommended'] ?? false));
+        $candidates = $this->retrieve($filters, $bucket, $adult, $indoorPreferred);
 
         if ($candidates->count() === 0) {
-            return ['filters' => $filters, 'plan' => null, 'candidates' => 0, 'source' => 'none', 'warning' => __('No suitable venues found. Try another area or a bigger budget.')];
+            return [
+                'filters' => $filters,
+                'plan' => null,
+                'candidates' => 0,
+                'source' => 'none',
+                'warning' => __('No suitable venues found. Try another area or a bigger budget.'),
+                'environment' => $env,
+                'environment_warning' => null,
+            ];
         }
 
         $plan = null;
@@ -66,10 +84,39 @@ class NightPlannerService
             $plan = $this->rulePlan($filters, $candidates);
         }
         if (! $plan || count($plan['stops']) === 0) {
-            return ['filters' => $filters, 'plan' => null, 'candidates' => $candidates->count(), 'source' => $source, 'warning' => __('Your budget is too low for any combination of venues. Try raising it.')];
+            return [
+                'filters' => $filters,
+                'plan' => null,
+                'candidates' => $candidates->count(),
+                'source' => $source,
+                'warning' => __('Your budget is too low for any combination of venues. Try raising it.'),
+                'environment' => $env,
+                'environment_warning' => null,
+            ];
         }
 
-        return ['filters' => $filters, 'plan' => $plan, 'candidates' => $candidates->count(), 'source' => $source, 'warning' => null];
+        $envWarning = null;
+        if ($indoorPreferred) {
+            $hasOutdoorStop = collect($plan['stops'])->contains(function ($stop) {
+                $v = $stop['venue'];
+
+                return $v->category === 'rooftop' || str_contains(mb_strtolower((string) $v->vibe_tags), 'rooftop');
+            });
+
+            $envWarning = $hasOutdoorStop
+                ? __('Outdoor / rooftop stop detected while weather/air advisory recommends indoor venues (:label).', ['label' => $env['advisory']['label']])
+                : $env['advisory']['recommendation'];
+        }
+
+        return [
+            'filters' => $filters,
+            'plan' => $plan,
+            'candidates' => $candidates->count(),
+            'source' => $source,
+            'warning' => null,
+            'environment' => $env,
+            'environment_warning' => $envWarning,
+        ];
     }
 
     public function extractFilters(array $in): array
@@ -140,7 +187,7 @@ P);
     }
 
     /** @return Collection<int,Venue> best matches first (max 12) */
-    public function retrieve(array $f, string $bucket, bool $adult): Collection
+    public function retrieve(array $f, string $bucket, bool $adult, bool $indoorPreferred = false): Collection
     {
         $venues = Venue::approved()
             ->with('scores')
@@ -158,10 +205,12 @@ P);
         $qv = $this->local->embed($query);
 
         return $pool
-            ->map(function (Venue $v) use ($qv, $bucket) {
+            ->map(function (Venue $v) use ($qv, $bucket, $indoorPreferred) {
                 $sim = LocalAnalyzer::cosine($qv, $this->local->embed($v->searchText()));
                 $safety = ($v->scoreFor($bucket)?->score ?? 50) / 100;
-                $v->setAttribute('rank', $sim + 0.4 * $safety);
+                $isOutdoor = $v->category === 'rooftop' || str_contains(mb_strtolower((string) $v->vibe_tags), 'rooftop');
+                $weatherPenalty = ($indoorPreferred && $isOutdoor) ? -0.35 : 0.0;
+                $v->setAttribute('rank', $sim + 0.4 * $safety + $weatherPenalty);
 
                 return $v;
             })
@@ -187,14 +236,14 @@ P);
 
     public function stopCost(Venue $v, int $group): int
     {
-        return (int) (config('nightlife.tier_cost.'.$v->price_tier, 700) * $group);
+        return (int) ($v->estimatedCostPerPerson() * $group);
     }
 
     private function viaGemini(array $f, Collection $cands, string $bucket, int $try = 0): ?array
     {
         $list = $cands->map(fn (Venue $v) => [
             'id' => $v->id, 'name' => $v->name, 'category' => $v->category, 'area' => $v->area,
-            'price_per_person_bdt' => config('nightlife.tier_cost.'.$v->price_tier, 700),
+            'price_per_person_bdt' => $v->estimatedCostPerPerson(),
             'tags' => $v->vibe_tags, 'safety_score' => $v->scoreFor($bucket)?->score, 'closes_at' => $v->closes_at,
         ])->values()->all();
         $listJson = json_encode($list, JSON_UNESCAPED_UNICODE);

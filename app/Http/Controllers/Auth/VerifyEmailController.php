@@ -14,14 +14,19 @@ class VerifyEmailController extends Controller
      */
     public function __invoke(EmailVerificationRequest $request): RedirectResponse
     {
-        if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+        $user = $request->user();
+        $targetRoute = $user->hasRole('vendor')
+            ? ($user->vendorProfile?->verification_status === 'approved' ? 'vendor.dashboard' : 'vendor.status')
+            : 'dashboard';
+
+        if ($user->hasVerifiedEmail()) {
+            return redirect()->intended(route($targetRoute, absolute: false).'?verified=1');
         }
 
-        if ($request->user()->markEmailAsVerified()) {
-            event(new Verified($request->user()));
+        if ($user->markEmailAsVerified()) {
+            event(new Verified($user));
         }
 
-        return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+        return redirect()->intended(route($targetRoute, absolute: false).'?verified=1');
     }
 }

@@ -20,8 +20,8 @@ class VenueOwnerAccountTest extends TestCase
         $this->post('/register', [
             'name' => 'Normal User',
             'email' => 'normal@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'password' => 'NightLife@2026!',
+            'password_confirmation' => 'NightLife@2026!',
         ])->assertRedirect(route('dashboard', absolute: false));
 
         $user = User::where('email', 'normal@example.com')->firstOrFail();
@@ -35,8 +35,8 @@ class VenueOwnerAccountTest extends TestCase
         $this->post('/register', [
             'name' => 'Venue Owner',
             'email' => 'owner@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'password' => 'NightLife@2026!',
+            'password_confirmation' => 'NightLife@2026!',
             'account_type' => 'venue_owner',
             'business_name' => 'Safe Cafe',
             'phone' => '+8801712345678',
@@ -60,8 +60,8 @@ class VenueOwnerAccountTest extends TestCase
         $this->post('/register', [
             'name' => 'Invalid Owner',
             'email' => 'invalid-owner@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'password' => 'NightLife@2026!',
+            'password_confirmation' => 'NightLife@2026!',
             'account_type' => 'venue_owner',
             'role' => 'super_admin',
         ])->assertSessionHasErrors(['business_name', 'phone']);

@@ -2,18 +2,25 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\LiveEnvironmentService;
+use App\Services\MrtScheduleService;
 use App\Services\NightPlannerService;
 use App\Support\PublicCatalogCache;
 use Illuminate\Http\Request;
 
 class PlannerController extends Controller
 {
-    public function index()
+    public function index(LiveEnvironmentService $environment, MrtScheduleService $mrt)
     {
-        return view('planner.index', ['areas' => PublicCatalogCache::venueAreas(), 'result' => null]);
+        return view('planner.index', [
+            'areas' => PublicCatalogCache::venueAreas(),
+            'result' => null,
+            'environment' => $environment->dhakaSnapshot(),
+            'mrt' => $mrt->status(),
+        ]);
     }
 
-    public function generate(Request $request, NightPlannerService $planner)
+    public function generate(Request $request, NightPlannerService $planner, MrtScheduleService $mrt)
     {
         $d = $request->validate([
             'text' => ['nullable', 'string', 'max:500'],
@@ -33,6 +40,8 @@ class PlannerController extends Controller
         return view('planner.index', [
             'areas' => PublicCatalogCache::venueAreas(),
             'result' => $result,
+            'environment' => $result['environment'] ?? null,
+            'mrt' => $mrt->status(),
         ]);
     }
 }

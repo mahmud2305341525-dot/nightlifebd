@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\EventBooking;
+use App\Models\EventVendorBooth;
 use App\Models\Venue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -66,6 +67,8 @@ class EventModerationController extends Controller
             'ends_at' => ['required', 'date', 'after:starts_at'],
             'description' => ['required', 'string', 'max:5000'],
             'is_featured' => ['nullable', 'boolean'],
+            'vendor_booth_slots' => ['nullable', 'integer', 'min:0', 'max:500'],
+            'vendor_booth_fee_bdt' => ['nullable', 'integer', 'min:0', 'max:500000'],
             'tiers' => ['required', 'array', 'min:1'],
             'tiers.*.name' => ['required', 'string', 'max:100'],
             'tiers.*.price' => ['required', 'numeric', 'min:0'],
@@ -89,6 +92,8 @@ class EventModerationController extends Controller
             'ends_at' => $validated['ends_at'],
             'description' => $validated['description'],
             'is_featured' => (bool) ($validated['is_featured'] ?? false),
+            'vendor_booth_slots' => (int) ($validated['vendor_booth_slots'] ?? 0),
+            'vendor_booth_fee_bdt' => (int) ($validated['vendor_booth_fee_bdt'] ?? 0),
             'status' => 'published',
         ]);
 
@@ -106,6 +111,27 @@ class EventModerationController extends Controller
             ->with('status', __('Concert/Event published successfully!'));
     }
 
+    public function updateBoothSettings(Request $request, Event $event): RedirectResponse
+    {
+        $validated = $request->validate([
+            'vendor_booth_slots' => ['required', 'integer', 'min:0', 'max:500'],
+            'vendor_booth_fee_bdt' => ['required', 'integer', 'min:0', 'max:500000'],
+        ]);
+
+        $event->update([
+            'vendor_booth_slots' => (int) $validated['vendor_booth_slots'],
+            'vendor_booth_fee_bdt' => (int) $validated['vendor_booth_fee_bdt'],
+        ]);
+
+        AuditLog::record($request->user()->id, 'event.vendor_booth_settings_updated', [
+            'event_id' => $event->id,
+            'vendor_booth_slots' => $event->vendor_booth_slots,
+            'vendor_booth_fee_bdt' => $event->vendor_booth_fee_bdt,
+        ]);
+
+        return back()->with('status', __('Event vendor booth settings updated.'));
+    }
+
     public function scanner(): View
     {
         return view('admin.events.scanner');
@@ -118,6 +144,10 @@ class EventModerationController extends Controller
         ]);
 
         $code = trim($request->input('code'));
+
+        if (str_starts_with(strtoupper($code), 'VBOOTH-')) {
+            return $this->verifyVendorBoothCheckIn($request, strtoupper($code));
+        }
 
         $booking = EventBooking::where('qr_token', $code)
             ->orWhere('booking_reference', $code)
@@ -210,6 +240,76 @@ class EventModerationController extends Controller
                 'tier_name' => $booking->ticketTier->name,
                 'quantity' => $booking->quantity,
                 'checked_in_at' => $booking->checked_in_at?->format('h:i A, d M Y'),
+            ],
+        ]);
+    }
+
+    private function verifyVendorBoothCheckIn(Request $request, string $passCode): JsonResponse
+    {
+        $booth = EventVendorBooth::where('pass_code', $passCode)
+            ->with(['event', 'vendorProfile'])
+            ->first();
+
+        if (! $booth) {
+            return response()->json([
+                'success' => false,
+                'message' => __('Invalid vendor stall pass! No booth found with this code.'),
+            ], 404);
+        }
+
+        if (in_array($booth->status, ['pending', 'rejected', 'cancelled'], true) || ($booth->status === 'approved' && $booth->fee_bdt > 0)) {
+            return response()->json([
+                'success' => false,
+                'message' => __('Booth fee not settled or booth application not approved.'),
+            ], 422);
+        }
+
+        if ($booth->checked_in_at !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => __('Vendor booth already checked in at :time', [
+                    'time' => $booth->checked_in_at->format('h:i A, d M Y'),
+                ]),
+            ], 409);
+        }
+
+        $updated = EventVendorBooth::where('id', $booth->id)
+            ->whereNull('checked_in_at')
+            ->update(['checked_in_at' => now()]);
+
+        if ($updated === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => __('Vendor booth already checked in.'),
+            ], 409);
+        }
+
+        $booth->refresh();
+
+        AuditLog::record($request->user()->id, 'vendor_booth.checked_in', [
+            'booth_id' => $booth->id,
+            'event_id' => $booth->event_id,
+            'pass_code' => $booth->pass_code,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => __('Vendor Booth Checked In! Welcome :stall to :event', [
+                'stall' => $booth->vendorProfile?->stall_name ?? __('Vendor'),
+                'event' => $booth->event->title,
+            ]),
+            'booth' => [
+                'pass_code' => $booth->pass_code,
+                'stall_name' => $booth->vendorProfile?->stall_name,
+                'checked_in_at' => $booth->checked_in_at?->format('h:i A, d M Y'),
+            ],
+            'booking' => [
+                'reference' => $booth->pass_code,
+                'attendee_name' => $booth->vendorProfile?->stall_name ?? __('Vendor'),
+                'event_title' => $booth->event->title,
+                'tier_name' => __('Vendor Stall Booth'),
+                'quantity' => 1,
+                'checked_in_at' => $booth->checked_in_at?->format('h:i A, d M Y'),
             ],
         ]);
     }

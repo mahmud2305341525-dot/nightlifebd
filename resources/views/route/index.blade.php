@@ -25,6 +25,13 @@
 
     <div class="max-w-7xl mx-auto p-4 grid lg:grid-cols-3 gap-4">
         <div class="space-y-3">
+            @if (!empty($environment) && ($environment['available'] ?? false) && in_array($environment['advisory']['level'] ?? '', ['rain', 'rain_watch', 'visibility', 'aqi'], true))
+                <div class="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200">
+                    <div class="font-bold">🌦️ {{ $environment['advisory']['label'] }}</div>
+                    <p class="mt-0.5">{{ $environment['advisory']['recommendation'] }}</p>
+                </div>
+            @endif
+            @include('partials.mrt-catcher', ['mrt' => $mrt ?? null, 'showRouteCta' => false])
             <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3 text-sm">
                 @if(!empty($prefill['venue_name']))
                 <div class="-mt-1 mb-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-3 py-2 flex items-center gap-2">
@@ -44,13 +51,18 @@
                 </div>
                 <div>
                     <div class="font-semibold text-slate-800 dark:text-slate-100">B · {{ __('Destination') }} <span id="b-txt" class="text-xs text-slate-500 dark:text-slate-400 font-normal">{{ !empty($prefill['venue_name']) ? $prefill['venue_name'] : '' }}</span></div>
-                    <select id="b-venue" class="mt-1 w-full border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-md text-sm">
+                    <div class="mt-1 flex gap-1.5">
+                        <input id="b-search" type="text" maxlength="120" placeholder="{{ __('Search any Dhaka place or road…') }}" class="flex-1 border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-md text-xs py-1.5">
+                        <button id="btn-b-search" type="button" class="px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition">{{ __('Search') }}</button>
+                    </div>
+                    <div id="b-search-results" class="hidden mt-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 divide-y divide-slate-100 dark:divide-slate-700 text-xs max-h-36 overflow-y-auto"></div>
+                    <select id="b-venue" class="mt-1.5 w-full border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-md text-sm">
                         @if(!empty($prefill['to_lat']) && !empty($prefill['to_lng']))
                             <option value="{{ $prefill['to_lat'] }},{{ $prefill['to_lng'] }}" selected>
                                 {{ $prefill['venue_name'] ?? __('Selected Destination') }} {{ !empty($event) ? '('.__('Concert Venue').')' : '' }}
                             </option>
                         @else
-                            <option value="">{{ __('Pick a venue or click on the map') }}</option>
+                            <option value="">{{ __('Pick a featured venue or search above') }}</option>
                         @endif
                         @foreach ($venues as $v)
                             @if(empty($prefill['venue_name']) || $v->name !== $prefill['venue_name'])
@@ -90,7 +102,15 @@
 
             <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Routing providers are advisory only. Production uses the configured provider and does not silently replace walking routes with driving geometry. Map data © OpenStreetMap contributors.') }}</p>
         </div>
-        <div class="lg:col-span-2">
+        <div class="lg:col-span-2 space-y-2">
+            @if (!empty($trafficEnabled))
+                <div class="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 text-xs">
+                    <span class="text-slate-600 dark:text-slate-300">🚦 {{ __('Live Traffic Flow Overlay (TomTom)') }}</span>
+                    <button type="button" id="toggle-traffic" class="px-3 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition">
+                        {{ __('Live Traffic') }}: {{ __('Off') }}
+                    </button>
+                </div>
+            @endif
             <div id="map" style="height:620px" class="rounded-xl border border-slate-300 dark:border-slate-700 z-0"></div>
         </div>
     </div>
@@ -100,9 +120,27 @@
             const prefill = @json($prefill);
             const map = NL.map('map');
             let A = null, B = null, mA = null, mB = null, picking = 'A', darkMode = false, travelMode = 'driving';
-            let layers = [], routeData = null, routeLayers = {};
+            let layers = [], routeData = null, routeLayers = {}, trafficLayer = null, trafficOn = false;
+
+            const trafficBtn = document.getElementById('toggle-traffic');
+            if (trafficBtn) {
+                trafficBtn.onclick = () => {
+                    trafficOn = !trafficOn;
+                    if (trafficOn) {
+                        if (!trafficLayer) {
+                            trafficLayer = L.tileLayer('/api/traffic/tiles/{z}/{x}/{y}.png', { opacity: 0.75, maxZoom: 19, updateWhenIdle: true, keepBuffer: 1 });
+                        }
+                        trafficLayer.addTo(map);
+                        trafficBtn.textContent = @json(__('Live Traffic')) + ': ' + @json(__('On'));
+                        trafficBtn.classList.add('border-indigo-500', 'text-indigo-700', 'dark:text-indigo-300');
+                    } else {
+                        if (trafficLayer) map.removeLayer(trafficLayer);
+                        trafficBtn.textContent = @json(__('Live Traffic')) + ': ' + @json(__('Off'));
+                        trafficBtn.classList.remove('border-indigo-500', 'text-indigo-700', 'dark:text-indigo-300');
+                    }
+                };
+            }
             const hint = document.getElementById('hint');
-            const icon = (c, t) => L.divIcon({ className: '', html: `<div style="background:${c};color:#fff;width:26px;height:26px;border-radius:50%;text-align:center;line-height:26px;font-weight:700;border:2px solid #fff;box-shadow:0 1px 4px #0006">${t}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
 
             const btnDrive = document.getElementById('btn-mode-driving');
             const btnWalk = document.getElementById('btn-mode-walking');
@@ -119,8 +157,8 @@
                 };
             }
 
-            function setA(lat, lng) { A = [lat, lng]; if (mA) map.removeLayer(mA); mA = L.marker(A, { icon: icon('#2563eb', 'A') }).addTo(map); document.getElementById('a-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = 'B'; hint.textContent = @json(__('Now set B (destination).')); }
-            function setB(lat, lng) { B = [lat, lng]; if (mB) map.removeLayer(mB); mB = L.marker(B, { icon: icon('#dc2626', 'B') }).addTo(map); document.getElementById('b-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = null; hint.textContent = @json(__('Press "Find safest route".')); }
+            function setA(lat, lng) { A = [lat, lng]; if (mA) map.removeLayer(mA); mA = L.marker(A, { icon: NL.startPin('Start A') }).addTo(map); map.setView(A, Math.max(map.getZoom(), 14)); document.getElementById('a-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = 'B'; hint.textContent = @json(__('Now set B (destination).')); }
+            function setB(lat, lng) { B = [lat, lng]; if (mB) map.removeLayer(mB); mB = L.marker(B, { icon: NL.destPin('Destination B') }).addTo(map); if (!A) { map.setView(B, Math.max(map.getZoom(), 14)); } document.getElementById('b-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = null; hint.textContent = @json(__('Press "Find safest route".')); }
 
             map.on('click', async e => {
                 if (darkMode) {
@@ -136,13 +174,19 @@
             });
 
             document.getElementById('btn-a-map').onclick = () => { picking = 'A'; hint.textContent = @json(__('Click the map to place A.')); };
-            document.getElementById('btn-a-gps').onclick = () => {
+            document.getElementById('btn-a-gps').onclick = async () => {
+                if (!window.isSecureContext) {
+                    hint.textContent = @json(__('Browser GPS requires HTTPS or http://127.0.0.1:8000 / localhost. Click the map to set A.'));
+                    return;
+                }
                 hint.textContent = @json(__('Acquiring GPS…'));
-                navigator.geolocation.getCurrentPosition(
-                    p => setA(p.coords.latitude, p.coords.longitude),
-                    err => { hint.textContent = @json(__('GPS failed: ')) + err.message; },
-                    { enableHighAccuracy: true, timeout: 8000 }
-                );
+                try {
+                    const p = await NL.locate();
+                    setA(p.lat, p.lng);
+                } catch (err) {
+                    const reason = err && err.message ? ' (' + err.message + ')' : '';
+                    hint.textContent = @json(__('GPS unavailable')) + reason + ' — ' + @json(__('Click the map to place A.'));
+                }
             };
 
             const dmb = document.getElementById('dark-mode');
@@ -160,6 +204,37 @@
                 setB(lat, lng);
             };
 
+            const bSearchInput = document.getElementById('b-search');
+            const bSearchBtn = document.getElementById('btn-b-search');
+            const bSearchResults = document.getElementById('b-search-results');
+            async function searchDestinationPlace() {
+                const q = (bSearchInput?.value || '').trim();
+                if (q.length < 2 || !bSearchResults) return;
+                bSearchResults.classList.remove('hidden');
+                bSearchResults.innerHTML = `<div class="p-2 text-slate-500">${@json(__('Searching…'))}</div>`;
+                const r = await NL.post('{{ route('route.geocode') }}', { q });
+                const list = r.ok ? (r.data?.results || []) : [];
+                if (!list.length) {
+                    bSearchResults.innerHTML = `<div class="p-2 text-slate-500">${@json(__('No Dhaka places found.'))}</div>`;
+                    return;
+                }
+                bSearchResults.innerHTML = '';
+                list.forEach(item => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'w-full text-left px-2.5 py-1.5 hover:bg-indigo-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 truncate block';
+                    btn.textContent = item.display_name || `${item.lat}, ${item.lng}`;
+                    btn.onclick = () => {
+                        setB(parseFloat(item.lat), parseFloat(item.lng));
+                        document.getElementById('b-txt').textContent = (item.display_name || '').split(',')[0];
+                        bSearchResults.classList.add('hidden');
+                    };
+                    bSearchResults.appendChild(btn);
+                });
+            }
+            if (bSearchBtn) bSearchBtn.onclick = searchDestinationPlace;
+            if (bSearchInput) bSearchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchDestinationPlace(); } });
+
             // Use a provided start point when available; otherwise ask for GPS for prefilled destinations.
             if (prefill.to_lat && prefill.to_lng) {
                 setB(parseFloat(prefill.to_lat), parseFloat(prefill.to_lng));
@@ -167,24 +242,17 @@
                     setA(parseFloat(prefill.from_lat), parseFloat(prefill.from_lng));
                     hint.textContent = @json(__('Your location and destination are ready. Computing safe routes…'));
                     document.getElementById('go').click();
-                } else if (navigator.geolocation) {
-                    navigator.geolocation.getCurrentPosition(
-                        p => {
-                            setA(p.coords.latitude, p.coords.longitude);
-                            hint.textContent = @json(__('Location locked! Computing safest routes…'));
-                            document.getElementById('go').click();
-                        },
-                        () => {
-                            // Fallback to Dhaka central coordinate so safe routes are directly computed & displayed!
-                            setA(23.7806, 90.4075);
-                            hint.textContent = @json(__('Auto-selected Dhaka starting point. Click map to customize.'));
-                            document.getElementById('go').click();
-                        },
-                        { enableHighAccuracy: true, timeout: 3500 }
-                    );
                 } else {
-                    setA(23.7806, 90.4075);
-                    document.getElementById('go').click();
+                    NL.locate().then(p => {
+                        setA(p.lat, p.lng);
+                        hint.textContent = @json(__('Location locked! Computing safest routes…'));
+                        document.getElementById('go').click();
+                    }).catch(() => {
+                        // Fallback to Dhaka central coordinate so safe routes are directly computed & displayed!
+                        setA(23.7806, 90.4075);
+                        hint.textContent = @json(__('Auto-selected Dhaka starting point. Click map to customize.'));
+                        document.getElementById('go').click();
+                    });
                 }
             }
 
@@ -203,14 +271,7 @@
 
             // Route highlight function
             function highlightRoute(key) {
-                Object.entries(routeLayers).forEach(([k, ll]) => {
-                    ll.forEach(l => { l.setStyle({ opacity: k === key ? 0.95 : 0.25, weight: k === key ? 7 : 3 }); if (k === key) l.bringToFront(); });
-                });
-                document.querySelectorAll('.pareto-card').forEach(c => {
-                    c.classList.toggle('ring-2', c.dataset.key === key);
-                    c.classList.toggle('ring-indigo-500', c.dataset.key === key);
-                    c.classList.toggle('shadow-lg', c.dataset.key === key);
-                });
+                NL.highlightRoute(routeLayers, key, '.pareto-card');
             }
 
             document.getElementById('go').onclick = async () => {
@@ -225,27 +286,8 @@
                 if (!r.ok) { res.innerHTML = `<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4"><p class="text-red-600 dark:text-red-400">${NL.esc((r.data && (r.data.error || r.data.message)) || 'Error')}</p></div>`; return; }
                 const d = r.data; routeData = d; clear();
 
-                // Draw all routes faded
-                d.routes.forEach((rt, i) => {
-                    if (i === d.fastest || i === d.safest || i === d.well_lit) return;
-                    layers.push(L.polyline(rt.coords, { color: '#94a3b8', weight: 2, opacity: .3, dashArray: '6 8' }).addTo(map));
-                });
-
-                // Draw the 3 key routes with different colors
-                const routeColors = { fastest: '#64748b', safest: '#16a34a', well_lit: '#7c3aed' };
                 const routeLabels = { fastest: @json(__('Fastest')), safest: @json(__('Safest')), well_lit: @json(__('Well-Lit')) };
-
-                ['fastest', 'safest', 'well_lit'].forEach(key => {
-                    const idx = d[key];
-                    if (idx === undefined || idx === null) return;
-                    const rt = d.routes[idx];
-                    if (!rt) return;
-                    const color = routeColors[key];
-                    const pl = L.polyline(rt.coords, { color, weight: key === 'safest' ? 7 : 5, opacity: key === 'safest' ? 0.95 : 0.7 }).addTo(map).bindPopup(routeLabels[key]);
-                    if (!routeLayers[key]) routeLayers[key] = [];
-                    routeLayers[key].push(pl);
-                    layers.push(pl);
-                });
+                const primaryRoute = NL.renderRoutes(map, d, routeLayers, layers, routeLabels, '.pareto-card');
 
                 // Draw safe havens along safest route
                 const safe = d.routes[d.safest];
@@ -253,9 +295,10 @@
                     L.circleMarker([h.lat, h.lng], { radius: 7, color: '#2563eb', fillColor: '#60a5fa', fillOpacity: .9 }).addTo(map).bindPopup(NL.esc(h.type + ': ' + h.name))
                 ));
 
-                // Fit map to safest route
-                const safeLine = routeLayers.safest?.[0];
-                if (safeLine) map.fitBounds(safeLine.getBounds(), { padding: [30, 30] });
+                // Fit map to primary route
+                if (primaryRoute && typeof primaryRoute.getBounds === 'function') {
+                    map.fitBounds(primaryRoute.getBounds(), { padding: [36, 36] });
+                }
 
                 // Build Pareto comparison cards
                 const t = d.tradeoff;
@@ -306,9 +349,23 @@
 
                 cardsHTML += `</div>`;
 
-                cardsHTML += buildCard('fastest', t.fastest, '#64748b', '⚡');
-                cardsHTML += buildCard('safest', t.safest, '#16a34a', '🛡️');
-                if (t.well_lit) cardsHTML += buildCard('well_lit', t.well_lit, '#7c3aed', '💡');
+                if (d.environment && d.environment.available && ['rain', 'rain_watch', 'visibility', 'aqi'].includes(d.environment.advisory?.level)) {
+                    cardsHTML += `<div class="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200">
+                        <div class="font-bold">🌦️ ${NL.esc(d.environment.advisory.label)}</div>
+                        <p class="mt-0.5">${NL.esc(d.environment.advisory.recommendation)}</p>
+                    </div>`;
+                }
+
+                if (d.traffic && Array.isArray(d.traffic.warnings) && d.traffic.warnings.length > 0) {
+                    cardsHTML += `<div class="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-900 dark:text-rose-200 space-y-1">
+                        <div class="font-bold">🚦 ${@json(__('Live Traffic Alerts'))}</div>
+                        ${d.traffic.warnings.map(w => `<div>• ${NL.esc(w)}</div>`).join('')}
+                    </div>`;
+                }
+
+                cardsHTML += buildCard('fastest', t.fastest, '#3b82f6', '⚡');
+                cardsHTML += buildCard('safest', t.safest, '#10b981', '🛡️');
+                if (t.well_lit) cardsHTML += buildCard('well_lit', t.well_lit, '#8b5cf6', '💡');
 
                 // Cost of Safety summary
                 if (!t.same_route) {
