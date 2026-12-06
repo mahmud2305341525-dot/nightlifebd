@@ -193,6 +193,18 @@ NL.map = function (id, center, zoom, opts) {
     let activeLayer = viewFactories[activeKey]().addTo(m);
     const switcherButtons = {};
 
+    m._nlSyncSize = function () {
+        [60, 260].forEach(delay => setTimeout(() => {
+            m.invalidateSize();
+            if (activeLayer && typeof activeLayer.getMaplibreMap === 'function') {
+                const glMap = activeLayer.getMaplibreMap();
+                if (glMap) {
+                    try { glMap.resize(); } catch (err) { /* ignore */ }
+                }
+            }
+        }, delay));
+    };
+
     m.nlSetStyle = function (key) {
         if (!viewFactories[key] || key === activeKey) return;
         if (activeLayer && m.hasLayer(activeLayer)) {
