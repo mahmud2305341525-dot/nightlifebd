@@ -47,7 +47,7 @@
                 <ul id="vendor-list" class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 divide-y dark:divide-slate-800 text-sm"></ul>
             </div>
         </div>
-        <div id="map" style="height:560px" class="rounded-xl border border-slate-300 z-0"></div>
+        <div id="map" style="height:560px" class="rounded-2xl border border-slate-300 dark:border-slate-700/80 z-0 shadow-sm"></div>
     </div>
     @push('scripts')
         <script>

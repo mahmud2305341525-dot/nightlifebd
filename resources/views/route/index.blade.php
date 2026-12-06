@@ -141,7 +141,6 @@
                 };
             }
             const hint = document.getElementById('hint');
-            const icon = (c, t) => L.divIcon({ className: '', html: `<div style="background:${c};color:#fff;width:26px;height:26px;border-radius:50%;text-align:center;line-height:26px;font-weight:700;border:2px solid #fff;box-shadow:0 1px 4px #0006">${t}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
 
             const btnDrive = document.getElementById('btn-mode-driving');
             const btnWalk = document.getElementById('btn-mode-walking');
@@ -158,8 +157,8 @@
                 };
             }
 
-            function setA(lat, lng) { A = [lat, lng]; if (mA) map.removeLayer(mA); mA = L.marker(A, { icon: icon('#2563eb', 'A') }).addTo(map); map.setView(A, Math.max(map.getZoom(), 14)); document.getElementById('a-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = 'B'; hint.textContent = @json(__('Now set B (destination).')); }
-            function setB(lat, lng) { B = [lat, lng]; if (mB) map.removeLayer(mB); mB = L.marker(B, { icon: icon('#dc2626', 'B') }).addTo(map); if (!A) { map.setView(B, Math.max(map.getZoom(), 14)); } document.getElementById('b-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = null; hint.textContent = @json(__('Press "Find safest route".')); }
+            function setA(lat, lng) { A = [lat, lng]; if (mA) map.removeLayer(mA); mA = L.marker(A, { icon: NL.startPin('Start A') }).addTo(map); map.setView(A, Math.max(map.getZoom(), 14)); document.getElementById('a-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = 'B'; hint.textContent = @json(__('Now set B (destination).')); }
+            function setB(lat, lng) { B = [lat, lng]; if (mB) map.removeLayer(mB); mB = L.marker(B, { icon: NL.destPin('Destination B') }).addTo(map); if (!A) { map.setView(B, Math.max(map.getZoom(), 14)); } document.getElementById('b-txt').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4); picking = null; hint.textContent = @json(__('Press "Find safest route".')); }
 
             map.on('click', async e => {
                 if (darkMode) {
@@ -272,14 +271,7 @@
 
             // Route highlight function
             function highlightRoute(key) {
-                Object.entries(routeLayers).forEach(([k, ll]) => {
-                    ll.forEach(l => { l.setStyle({ opacity: k === key ? 0.95 : 0.25, weight: k === key ? 7 : 3 }); if (k === key) l.bringToFront(); });
-                });
-                document.querySelectorAll('.pareto-card').forEach(c => {
-                    c.classList.toggle('ring-2', c.dataset.key === key);
-                    c.classList.toggle('ring-indigo-500', c.dataset.key === key);
-                    c.classList.toggle('shadow-lg', c.dataset.key === key);
-                });
+                NL.highlightRoute(routeLayers, key, '.pareto-card');
             }
 
             document.getElementById('go').onclick = async () => {
@@ -294,27 +286,8 @@
                 if (!r.ok) { res.innerHTML = `<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4"><p class="text-red-600 dark:text-red-400">${NL.esc((r.data && (r.data.error || r.data.message)) || 'Error')}</p></div>`; return; }
                 const d = r.data; routeData = d; clear();
 
-                // Draw all routes faded
-                d.routes.forEach((rt, i) => {
-                    if (i === d.fastest || i === d.safest || i === d.well_lit) return;
-                    layers.push(L.polyline(rt.coords, { color: '#94a3b8', weight: 2, opacity: .3, dashArray: '6 8' }).addTo(map));
-                });
-
-                // Draw the 3 key routes with different colors
-                const routeColors = { fastest: '#64748b', safest: '#16a34a', well_lit: '#7c3aed' };
                 const routeLabels = { fastest: @json(__('Fastest')), safest: @json(__('Safest')), well_lit: @json(__('Well-Lit')) };
-
-                ['fastest', 'safest', 'well_lit'].forEach(key => {
-                    const idx = d[key];
-                    if (idx === undefined || idx === null) return;
-                    const rt = d.routes[idx];
-                    if (!rt) return;
-                    const color = routeColors[key];
-                    const pl = L.polyline(rt.coords, { color, weight: key === 'safest' ? 7 : 5, opacity: key === 'safest' ? 0.95 : 0.7 }).addTo(map).bindPopup(routeLabels[key]);
-                    if (!routeLayers[key]) routeLayers[key] = [];
-                    routeLayers[key].push(pl);
-                    layers.push(pl);
-                });
+                const primaryRoute = NL.renderRoutes(map, d, routeLayers, layers, routeLabels, '.pareto-card');
 
                 // Draw safe havens along safest route
                 const safe = d.routes[d.safest];
@@ -322,9 +295,10 @@
                     L.circleMarker([h.lat, h.lng], { radius: 7, color: '#2563eb', fillColor: '#60a5fa', fillOpacity: .9 }).addTo(map).bindPopup(NL.esc(h.type + ': ' + h.name))
                 ));
 
-                // Fit map to safest route
-                const safeLine = routeLayers.safest?.[0];
-                if (safeLine) map.fitBounds(safeLine.getBounds(), { padding: [30, 30] });
+                // Fit map to primary route
+                if (primaryRoute && typeof primaryRoute.getBounds === 'function') {
+                    map.fitBounds(primaryRoute.getBounds(), { padding: [36, 36] });
+                }
 
                 // Build Pareto comparison cards
                 const t = d.tradeoff;
@@ -389,9 +363,9 @@
                     </div>`;
                 }
 
-                cardsHTML += buildCard('fastest', t.fastest, '#64748b', '⚡');
-                cardsHTML += buildCard('safest', t.safest, '#16a34a', '🛡️');
-                if (t.well_lit) cardsHTML += buildCard('well_lit', t.well_lit, '#7c3aed', '💡');
+                cardsHTML += buildCard('fastest', t.fastest, '#3b82f6', '⚡');
+                cardsHTML += buildCard('safest', t.safest, '#10b981', '🛡️');
+                if (t.well_lit) cardsHTML += buildCard('well_lit', t.well_lit, '#8b5cf6', '💡');
 
                 // Cost of Safety summary
                 if (!t.same_route) {

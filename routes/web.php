@@ -64,8 +64,15 @@ Route::middleware('not_vendor')->group(function () {
 });
 Route::get('/api/traffic/tiles/{z}/{x}/{y}.png', [RouteController::class, 'trafficTile'])
     ->whereNumber(['z', 'x', 'y'])
-    ->middleware('throttle:120,1')
+    ->middleware('throttle:240,1')
     ->name('api.traffic.tile');
+
+Route::get('/api/map-tiles/{layer}/{style}/{z}/{x}/{y}.png', [RouteController::class, 'mapTile'])
+    ->whereIn('layer', ['basic', 'hybrid', 'labels'])
+    ->whereIn('style', ['main', 'night'])
+    ->whereNumber(['z', 'x', 'y'])
+    ->middleware('throttle:240,1')
+    ->name('api.map.tile');
 
 Route::get('/heatmap', [HeatmapController::class, 'index'])->name('heatmap.index');
 Route::get('/api/heat', [HeatmapController::class, 'data'])->middleware('throttle:60,1')->name('api.heat');

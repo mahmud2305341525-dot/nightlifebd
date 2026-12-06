@@ -11,6 +11,7 @@ use App\Services\RouteService;
 use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 class RouteController extends Controller
@@ -78,6 +79,54 @@ class RouteController extends Controller
             return response($res->body(), 200, [
                 'Content-Type' => 'image/png',
                 'Cache-Control' => 'public, max-age=180',
+            ]);
+        } catch (\Throwable) {
+            return response('', 204);
+        }
+    }
+
+    public function mapTile(string $layer, string $style, int $z, int $x, int $y)
+    {
+        $apiKey = (string) config('services.tomtom.key');
+        if (
+            $apiKey === ''
+            || ! in_array($layer, ['basic', 'hybrid', 'labels'], true)
+            || ! in_array($style, ['main', 'night'], true)
+            || $z < 0 || $z > 19 || $x < 0 || $y < 0
+        ) {
+            abort(404);
+        }
+
+        $cacheKey = "tomtom_map_tile:{$layer}:{$style}:{$z}:{$x}:{$y}";
+        $cached = Cache::get($cacheKey);
+        if (is_string($cached) && $cached !== '') {
+            return response($cached, 200, [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'public, max-age=86400',
+            ]);
+        }
+
+        $query = ['key' => $apiKey];
+        if ($layer === 'basic' && $style === 'main') {
+            $query['tileSize'] = 512;
+        }
+
+        try {
+            $res = Http::timeout(5)->get(
+                sprintf('https://api.tomtom.com/map/1/tile/%s/%s/%d/%d/%d.png', $layer, $style, $z, $x, $y),
+                $query
+            );
+
+            if (! $res->successful() || $res->body() === '') {
+                return response('', 204);
+            }
+
+            $body = $res->body();
+            Cache::put($cacheKey, $body, now()->addHours(12));
+
+            return response($body, 200, [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'public, max-age=86400',
             ]);
         } catch (\Throwable) {
             return response('', 204);

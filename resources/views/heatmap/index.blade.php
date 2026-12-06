@@ -84,7 +84,7 @@
 
         {{-- Map --}}
         <div class="relative">
-            <div id="map" style="height:560px" class="rounded-xl border border-slate-300 dark:border-slate-700 z-0"></div>
+            <div id="map" style="height:560px" class="rounded-2xl border border-slate-300 dark:border-slate-700/80 z-0 shadow-sm"></div>
 
             {{-- Legend overlay --}}
             <div class="absolute bottom-4 left-4 z-[500] bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-xl shadow-md p-3 text-xs space-y-1.5 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">

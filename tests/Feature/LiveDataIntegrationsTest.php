@@ -506,4 +506,56 @@ XML;
         $optionCount = preg_match_all('/<option value="[^"]+">/', $matches[1]);
         $this->assertSame(100, $optionCount);
     }
+
+    public function test_tomtom_map_tile_proxy_serves_views_caches_and_never_leaks_key(): void
+    {
+        Cache::flush();
+        config(['services.tomtom.key' => 'secret-tomtom-test-key']);
+
+        Http::fake([
+            'https://api.tomtom.com/map/1/tile/basic/main/13/6152/3585.png*' => Http::response('STREET_512_PNG', 200, ['Content-Type' => 'image/png']),
+            'https://api.tomtom.com/map/1/tile/basic/night/13/6152/3585.png*' => Http::response('NIGHT_PNG', 200, ['Content-Type' => 'image/png']),
+            'https://api.tomtom.com/map/1/tile/hybrid/main/13/6152/3585.png*' => Http::response('HYBRID_PNG', 200, ['Content-Type' => 'image/png']),
+        ]);
+
+        $street = $this->get('/api/map-tiles/basic/main/13/6152/3585.png')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
+        $this->assertSame('STREET_512_PNG', $street->getContent());
+
+        // Cached hit should not issue a second upstream HTTP request.
+        $this->get('/api/map-tiles/basic/main/13/6152/3585.png')
+            ->assertOk()
+            ->assertContent('STREET_512_PNG');
+
+        $this->get('/api/map-tiles/basic/night/13/6152/3585.png')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertContent('NIGHT_PNG');
+
+        $this->get('/api/map-tiles/hybrid/main/13/6152/3585.png')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertContent('HYBRID_PNG');
+
+        Http::assertSentCount(3);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/tile/basic/main/13/6152/3585.png')
+            && str_contains($request->url(), 'tileSize=512')
+            && str_contains($request->url(), 'key=secret-tomtom-test-key'));
+
+        $this->get('/api/map-tiles/invalid/main/13/6152/3585.png')->assertNotFound();
+        $this->get('/api/map-tiles/basic/day/13/6152/3585.png')->assertNotFound();
+        $this->get('/api/map-tiles/basic/night/25/6152/3585.png')->assertNotFound();
+
+        $routeRes = $this->get(route('route.index'))
+            ->assertOk()
+            ->assertSee('<meta name="nl-map-tiles" content="1">', false);
+        $this->assertStringNotContainsString('secret-tomtom-test-key', $routeRes->getContent());
+
+        config(['services.tomtom.key' => '']);
+        $this->get('/api/map-tiles/basic/night/13/6152/3585.png')->assertNotFound();
+        $this->get(route('route.index'))
+            ->assertOk()
+            ->assertSee('<meta name="nl-map-tiles" content="0">', false);
+    }
 }

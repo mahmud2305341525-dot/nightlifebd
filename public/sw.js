@@ -1,6 +1,6 @@
 /* NightLifeBD service worker: offline SOS shell + cached emergency data */
-const VERSION = 'nl-v3';
-const PRECACHE = ['/offline', '/js/sos.js', '/js/nl-map.js?v=3', '/manifest.webmanifest', '/icons/icon-192.png'];
+const VERSION = 'nl-v4';
+const PRECACHE = ['/offline', '/js/sos.js', '/js/nl-map.js?v=4', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', event => {
     event.waitUntil(caches.open(VERSION).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
