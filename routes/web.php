@@ -91,6 +91,7 @@ Route::withoutMiddleware([
 
 Route::get('/heatmap', [HeatmapController::class, 'index'])->name('heatmap.index');
 Route::get('/api/heat', [HeatmapController::class, 'data'])->middleware('throttle:60,1')->name('api.heat');
+Route::get('/api/heat/inspect', [HeatmapController::class, 'inspect'])->middleware('throttle:60,1')->name('api.heat.inspect');
 Route::get('/api/feed', [HeatmapController::class, 'feed'])->middleware('throttle:60,1')->name('api.feed');
 
 Route::middleware('not_vendor')->group(function () {
