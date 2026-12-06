@@ -38,13 +38,21 @@
             </div>
 
             <ul id="list" class="bg-white rounded-xl shadow-sm divide-y text-sm"></ul>
+
+            <div class="pt-2 space-y-2">
+                <h3 class="text-sm font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <span>🛒</span>
+                    <span>{{ __('Live Street Vendors Nearby') }}</span>
+                </h3>
+                <ul id="vendor-list" class="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 divide-y dark:divide-slate-800 text-sm"></ul>
+            </div>
         </div>
-        <div id="map" style="height:560px" class="rounded-xl border border-slate-300 z-0"></div>
+        <div id="map" style="height:560px" class="rounded-2xl border border-slate-300 dark:border-slate-700/80 z-0 shadow-sm"></div>
     </div>
     @push('scripts')
         <script>
             const map = NL.map('map', NL.DHAKA, 12);
-            let me = null, type = '', layer = L.layerGroup().addTo(map), allItems = [];
+            let me = null, type = '', layer = L.layerGroup().addTo(map), vendorLayer = L.layerGroup().addTo(map), allItems = [];
 
             // Colour-coded circle icons per type
             const typeColor = { police: '#2563eb', hospital: '#dc2626', pharmacy: '#16a34a' };
@@ -64,6 +72,42 @@
                 const r = await fetch(`{{ route('api.nearest') }}?lat=${me.lat}&lng=${me.lng}${type ? '&type=' + type : ''}`);
                 allItems = await r.json();
                 renderList(allItems);
+
+                const vr = await fetch(`{{ route('api.nearest-vendors') }}?lat=${me.lat}&lng=${me.lng}`);
+                const vendors = await vr.json();
+                renderVendors(vendors);
+            }
+
+            function renderVendors(vendors) {
+                vendorLayer.clearLayers();
+                const list = document.getElementById('vendor-list');
+                list.innerHTML = '';
+                if (!vendors.length) {
+                    list.innerHTML = `<li class="p-3 text-xs text-slate-500">${@json(__('No live street vendors nearby right now.'))}</li>`;
+                    return;
+                }
+                vendors.forEach(v => {
+                    L.circleMarker([v.lat, v.lng], {
+                        radius: 7,
+                        color: '#d97706',
+                        fillColor: '#f59e0b',
+                        fillOpacity: 0.9,
+                        weight: 2,
+                    }).addTo(vendorLayer).bindPopup(`<strong>🛒 ${NL.esc(v.stall_name)}</strong><br>${NL.esc(v.type_label)} · ${(v.distance_m / 1000).toFixed(1)} km`);
+
+                    const li = document.createElement('li');
+                    li.className = 'p-3 flex justify-between items-center gap-2 text-xs';
+                    li.innerHTML = `
+                        <div class="min-w-0">
+                            <a href="${NL.esc(v.url)}" class="font-bold text-amber-700 dark:text-amber-400 hover:underline truncate block">🛒 ${NL.esc(v.stall_name)}</a>
+                            <div class="text-slate-500">${NL.esc(v.type_label)} · ${NL.esc(v.area_label || '')}</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="font-bold">${(v.distance_m / 1000).toFixed(1)} km</div>
+                            ${v.live_until ? `<div class="text-slate-400">${@json(__('Until'))} ${NL.esc(v.live_until)}</div>` : ''}
+                        </div>`;
+                    list.appendChild(li);
+                });
             }
 
             function renderList(items) {

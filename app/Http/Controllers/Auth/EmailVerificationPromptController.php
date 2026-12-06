@@ -14,8 +14,13 @@ class EmailVerificationPromptController extends Controller
      */
     public function __invoke(Request $request): RedirectResponse|View
     {
-        return $request->user()->hasVerifiedEmail()
-                    ? redirect()->intended(route('dashboard', absolute: false))
+        $user = $request->user();
+        $targetRoute = $user->hasRole('vendor')
+            ? ($user->vendorProfile?->verification_status === 'approved' ? 'vendor.dashboard' : 'vendor.status')
+            : 'dashboard';
+
+        return $user->hasVerifiedEmail()
+                    ? redirect()->intended(route($targetRoute, absolute: false))
                     : view('auth.verify-email');
     }
 }

@@ -56,7 +56,7 @@
             </div>
 
             {{-- Layer toggles --}}
-            <div class="flex gap-3 text-xs text-slate-700 dark:text-slate-300">
+            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-700 dark:text-slate-300">
                 <label class="flex items-center gap-1.5 cursor-pointer select-none">
                     <input type="checkbox" id="toggle-incidents" checked class="accent-red-500 w-3.5 h-3.5">
                     <span class="w-3 h-3 rounded-full bg-red-500 inline-block"></span> {{ __('Incidents') }}
@@ -65,13 +65,26 @@
                     <input type="checkbox" id="toggle-darkspots" checked class="accent-amber-500 w-3.5 h-3.5">
                     <span class="w-3 h-3 rounded-full bg-amber-400 inline-block"></span> {{ __('Dark spots') }}
                 </label>
+                <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" id="toggle-news" checked class="accent-sky-500 w-3.5 h-3.5">
+                    <span class="w-3 h-3 rounded-full bg-sky-500 inline-block"></span> {{ __('Live News Advisories') }}
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" id="toggle-vendors" checked class="accent-amber-600 w-3.5 h-3.5">
+                    <span class="w-3 h-3 rounded-full bg-amber-600 inline-block"></span> {{ __('Live Street Vendors') }}
+                </label>
+                @if (!empty($trafficEnabled))
+                    <button type="button" id="toggle-traffic" class="px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition">
+                        🚦 {{ __('Live Traffic') }}: {{ __('Off') }}
+                    </button>
+                @endif
                 <span id="point-count" class="ml-auto text-slate-400 dark:text-slate-500"></span>
             </div>
         </div>
 
         {{-- Map --}}
         <div class="relative">
-            <div id="map" style="height:560px" class="rounded-xl border border-slate-300 dark:border-slate-700 z-0"></div>
+            <div id="map" style="height:560px" class="rounded-2xl border border-slate-300 dark:border-slate-700/80 z-0 shadow-sm"></div>
 
             {{-- Legend overlay --}}
             <div class="absolute bottom-4 left-4 z-[500] bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-xl shadow-md p-3 text-xs space-y-1.5 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
@@ -108,8 +121,64 @@
         let heatAll = null;
         let incidents = [];
         let darkSpots = [];
+        let newsAdvisories = [];
+        let liveVendors = [];
+        let newsLayer = L.layerGroup().addTo(map);
+        let vendorLayer = L.layerGroup().addTo(map);
+        let trafficLayer = null, trafficOn = false;
         let playing = false, playTimer = null;
-        let showIncidents = true, showDarkSpots = true;
+        let showIncidents = true, showDarkSpots = true, showNews = true, showVendors = true;
+
+        function renderLiveVendors() {
+            vendorLayer.clearLayers();
+            if (!showVendors || !liveVendors.length) return;
+            liveVendors.forEach(v => {
+                const routeUrl = `{{ route('route.index') }}?to_lat=${encodeURIComponent(v.lat)}&to_lng=${encodeURIComponent(v.lng)}&venue_name=${encodeURIComponent(v.stall_name)}`;
+                const popupHtml = `<div style="min-width:200px;font-size:12px;">
+                    <div style="font-weight:700;color:#b45309;margin-bottom:2px;">🛒 ${NL.esc(v.stall_name)}</div>
+                    <div style="color:#475569;margin-bottom:4px;">${NL.esc(v.type_label || '')}${v.area_label ? ' · ' + NL.esc(v.area_label) : ''}</div>
+                    <div style="font-size:11px;color:#64748b;margin-bottom:6px;">
+                        ${v.live_until_human ? @json(__('Open until')) + ' ' + NL.esc(v.live_until_human) : ''}
+                        ${v.crowd_level ? ' · ' + NL.esc(v.crowd_level) : ''}
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <a href="${NL.esc(v.url)}" style="color:#b45309;font-weight:700;text-decoration:underline;">${@json(__('Menu & Deals'))}</a>
+                        <a href="${NL.esc(routeUrl)}" style="color:#4f46e5;font-weight:700;text-decoration:underline;">${@json(__('Safe Route'))}</a>
+                    </div>
+                </div>`;
+                L.circleMarker([v.lat, v.lng], {
+                    radius: 8,
+                    color: '#d97706',
+                    fillColor: '#f59e0b',
+                    fillOpacity: 0.92,
+                    weight: 2,
+                }).bindPopup(popupHtml).addTo(vendorLayer);
+            });
+        }
+
+        function renderNewsAdvisories() {
+            newsLayer.clearLayers();
+            if (!showNews || !newsAdvisories.length) return;
+            newsAdvisories.forEach(item => {
+                const safeHref = (typeof item.source_url === 'string' && /^https?:\/\//i.test(item.source_url)) ? item.source_url : '#';
+                const popupHtml = `<div style="min-width:210px;font-size:12px;">
+                    <div style="font-weight:700;color:#0369a1;margin-bottom:2px;">📰 ${NL.esc(item.category_label || 'Advisory')}${item.area_name ? ' · ' + NL.esc(item.area_name) : ''}</div>
+                    <div style="font-weight:600;margin-bottom:4px;">${NL.esc(item.title)}</div>
+                    ${item.summary ? `<div style="color:#475569;margin-bottom:4px;">${NL.esc(item.summary)}</div>` : ''}
+                    <div style="font-size:11px;color:#64748b;display:flex;justify-content:space-between;gap:8px;">
+                        <span>${NL.esc(item.source_name || '')}${item.published_human ? ' · ' + NL.esc(item.published_human) : ''}</span>
+                        <a href="${NL.esc(safeHref)}" target="_blank" rel="noopener noreferrer" style="color:#4f46e5;font-weight:600;text-decoration:underline;">${@json(__('Source'))} ↗</a>
+                    </div>
+                </div>`;
+                L.circleMarker([item.lat, item.lng], {
+                    radius: 8,
+                    color: '#0284c7',
+                    fillColor: '#38bdf8',
+                    fillOpacity: 0.9,
+                    weight: 2,
+                }).bindPopup(popupHtml).addTo(newsLayer);
+            });
+        }
 
         const hr        = document.getElementById('hr');
         const hrTxt     = document.getElementById('hr-txt');
@@ -212,6 +281,28 @@
             showDarkSpots = e.target.checked;
             updateHeatmap(parseInt(hr.value, 10));
         });
+        document.getElementById('toggle-news')?.addEventListener('change', e => {
+            showNews = e.target.checked;
+            renderNewsAdvisories();
+        });
+        document.getElementById('toggle-vendors')?.addEventListener('change', e => {
+            showVendors = e.target.checked;
+            renderLiveVendors();
+        });
+        const trafficBtn = document.getElementById('toggle-traffic');
+        if (trafficBtn) {
+            trafficBtn.addEventListener('click', () => {
+                trafficOn = !trafficOn;
+                if (trafficOn) {
+                    if (!trafficLayer) trafficLayer = L.tileLayer('/api/traffic/tiles/{z}/{x}/{y}.png', { opacity: 0.75, maxZoom: 19, updateWhenIdle: true, keepBuffer: 1 });
+                    trafficLayer.addTo(map);
+                    trafficBtn.textContent = '🚦 ' + @json(__('Live Traffic')) + ': ' + @json(__('On'));
+                } else {
+                    if (trafficLayer) map.removeLayer(trafficLayer);
+                    trafficBtn.textContent = '🚦 ' + @json(__('Live Traffic')) + ': ' + @json(__('Off'));
+                }
+            });
+        }
 
         // Play / Pause loop
         const btnPlay   = document.getElementById('btn-play');
@@ -244,6 +335,10 @@
                 const data = await res.json();
                 incidents = data.incidents || [];
                 darkSpots = data.dark_spots || [];
+                newsAdvisories = data.news_advisories || [];
+                liveVendors = data.live_vendors || [];
+                renderNewsAdvisories();
+                renderLiveVendors();
 
                 // Fallback if data format is plain points
                 if (!incidents.length && data.points) {

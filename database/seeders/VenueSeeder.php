@@ -42,31 +42,36 @@ class VenueSeeder extends Seeder
                 $cctv = mt_rand(0, 100) > 40;
                 $guard = mt_rand(0, 100) > 45;
                 $light = mt_rand(2, 5);
-                Venue::create([
-                    'owner_id' => $owner?->id,
-                    'name' => $name, 'category' => $cat, 'area' => $area, 'price_tier' => $tier,
-                    'lat' => round($vLat, 7), 'lng' => round($vLng, 7),
-                    'opens_at' => '17:00', 'closes_at' => $cat === 'eatery' ? '04:00' : '01:00',
-                    'has_cctv' => $cctv, 'has_guard' => $guard, 'lighting' => $light,
-                    'is_restricted' => false, 'status' => 'approved',
-                    'vibe_tags' => $tags, 'description' => $desc.' (Fictional demo venue.)',
-                    'source' => 'demo',
-                    'source_id' => 'demo/venue/'.$i.'-'.$k,
-                    'verification_level' => 'demo',
-                    'imported_at' => now(),
-                ]);
+                Venue::updateOrCreate(
+                    ['source_id' => 'demo/venue/'.$i.'-'.$k],
+                    [
+                        'owner_id' => $owner?->id,
+                        'name' => $name, 'category' => $cat, 'area' => $area, 'price_tier' => $tier,
+                        'lat' => round($vLat, 7), 'lng' => round($vLng, 7),
+                        'opens_at' => '17:00', 'closes_at' => $cat === 'eatery' ? '04:00' : '01:00',
+                        'has_cctv' => $cctv, 'has_guard' => $guard, 'lighting' => $light,
+                        'is_restricted' => false, 'status' => 'approved',
+                        'vibe_tags' => $tags, 'description' => $desc.' (Fictional demo venue.)',
+                        'source' => 'demo',
+                        'verification_level' => 'demo',
+                        'imported_at' => now(),
+                    ]
+                );
                 $i++;
             }
         }
 
         // a few age-restricted lounges (hidden until the user confirms they are 18+)
         foreach ([['Gulshan', 23.7931, 90.4090], ['Banani', 23.7952, 90.4021]] as $n => [$a, $la, $ln]) {
-            Venue::create([
-                'owner_id' => $owner?->id, 'name' => 'Velvet Lounge '.($n + 1)." ({$a})", 'category' => 'lounge', 'area' => $a, 'price_tier' => 3,
-                'lat' => $la, 'lng' => $ln, 'opens_at' => '19:00', 'closes_at' => '02:00', 'has_cctv' => true, 'has_guard' => true, 'lighting' => 4,
-                'is_restricted' => true, 'status' => 'approved', 'vibe_tags' => 'music,quiet', 'description' => 'Age-restricted lounge. (Fictional demo venue.)',
-                'source' => 'demo', 'source_id' => 'demo/lounge/'.$n, 'verification_level' => 'demo', 'imported_at' => now(),
-            ]);
+            Venue::updateOrCreate(
+                ['source_id' => 'demo/lounge/'.$n],
+                [
+                    'owner_id' => $owner?->id, 'name' => 'Velvet Lounge '.($n + 1)." ({$a})", 'category' => 'lounge', 'area' => $a, 'price_tier' => 3,
+                    'lat' => $la, 'lng' => $ln, 'opens_at' => '19:00', 'closes_at' => '02:00', 'has_cctv' => true, 'has_guard' => true, 'lighting' => 4,
+                    'is_restricted' => true, 'status' => 'approved', 'vibe_tags' => 'music,quiet', 'description' => 'Age-restricted lounge. (Fictional demo venue.)',
+                    'source' => 'demo', 'verification_level' => 'demo', 'imported_at' => now(),
+                ]
+            );
         }
     }
 }

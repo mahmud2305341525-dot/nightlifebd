@@ -94,6 +94,19 @@
                             ⭐ {{ __('Mark as Featured Event (promoted on top banner)') }}
                         </label>
                     </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <div>
+                            <label class="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{{ __('Street Vendor Booth Slots') }}</label>
+                            <input type="number" min="0" name="vendor_booth_slots" value="{{ old('vendor_booth_slots', 0) }}"
+                                   class="w-full rounded-xl text-xs border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100">
+                        </div>
+                        <div>
+                            <label class="font-semibold text-slate-700 dark:text-slate-300 block mb-1">{{ __('Vendor Booth Fee (BDT)') }}</label>
+                            <input type="number" min="0" name="vendor_booth_fee_bdt" value="{{ old('vendor_booth_fee_bdt', 0) }}"
+                                   class="w-full rounded-xl text-xs border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100">
+                        </div>
+                    </div>
                 </div>
             </div>
 

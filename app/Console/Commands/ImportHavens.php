@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\SafeHaven;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 class ImportHavens extends Command
@@ -27,7 +28,14 @@ class ImportHavens extends Command
 out center;
 Q;
         $this->info("Querying Overpass for {$city} ... Source: © OpenStreetMap contributors.");
-        $res = Http::timeout(120)->retry([1000, 3000])->asForm()->post('https://overpass-api.de/api/interpreter', ['data' => $query]);
+        $res = Http::timeout(120)
+            ->retry([1000, 3000], throw: false)
+            ->withHeaders([
+                'User-Agent' => 'NightLifeBD/1.0 (Dhaka Safety App)',
+                'Accept' => 'application/json',
+            ])
+            ->asForm()
+            ->post('https://overpass-api.de/api/interpreter', ['data' => $query]);
         if (! $res->successful()) {
             $this->error('Overpass request failed (HTTP '.$res->status().'). Try again in a minute.');
 
@@ -67,6 +75,9 @@ Q;
                 ]
             );
             $n++;
+        }
+        if (! $this->option('dry-run')) {
+            Cache::put('nightlife:sync:osm_havens_at', now()->toIso8601String(), now()->addDays(30));
         }
         $this->info("Imported/updated {$n} help points.");
 

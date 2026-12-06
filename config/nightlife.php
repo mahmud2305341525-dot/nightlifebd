@@ -83,7 +83,30 @@ return [
     | 1 = budget venues, 2 = mid-range, 3 = premium.
     | Used by NightPlannerService to estimate trip budgets.
     */
-    'tier_cost' => [1 => 300, 2 => 700, 3 => 1500],
+    'tier_cost' => [1 => 300, 2 => 700, 3 => 1500, 4 => 2800],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Real-World Live Data Integration Suite
+    |--------------------------------------------------------------------------
+    */
+    'live_environment_enabled' => (bool) env('NIGHTLIFE_LIVE_ENV_ENABLED', true),
+    'live_env_cache_minutes' => max(5, (int) env('NIGHTLIFE_LIVE_ENV_CACHE_MINUTES', 20)),
+    'live_news_enabled' => (bool) env('NIGHTLIFE_LIVE_NEWS_ENABLED', false),
+    'news_cache_minutes' => max(15, (int) env('NIGHTLIFE_NEWS_CACHE_MINUTES', 60)),
+    'news_rss_feeds' => array_values(array_filter(array_map('trim', explode(',', (string) env(
+        'NIGHTLIFE_NEWS_RSS_FEEDS',
+        implode(',', [
+            'https://news.google.com/rss/search?q=(Gulshan+OR+Banani+OR+Dhanmondi+OR+Mirpur+OR+Uttara+OR+Farmgate+OR+Mohammadpur+OR+Motijheel+OR+Shahbagh+OR+Mohakhali+OR+Badda+OR+Rampura+OR+Jatrabari+OR+Tejgaon+OR+"Old+Dhaka")+(accident+OR+fire+OR+mugging+OR+snatching+OR+robbery+OR+traffic+OR+roadblock)+when:7d+-cricket+-bpl+-election+-court+-parliament+-budget&hl=en-BD&gl=BD&ceid=BD:en',
+            'https://news.google.com/rss/search?q=(%E0%A6%97%E0%A7%81%E0%A6%B2%E0%A6%B6%E0%A6%BE%E0%A6%A8+OR+%E0%A6%AC%E0%A6%A8%E0%A6%BE%E0%A6%A8%E0%A7%80+OR+%E0%A6%A7%E0%A6%BE%E0%A6%A8%E0%A6%AE%E0%A6%A8%E0%A7%8D%E0%A6%A1%E0%A6%BF+OR+%E0%A6%AE%E0%A6%BF%E0%A6%B0%E0%A6%AA%E0%A7%81%E0%A6%B0+OR+%E0%A6%89%E0%A6%A4%E0%A7%8D%E0%A6%A4%E0%A6%B0%E0%A6%BE+OR+%E0%A6%AB%E0%A6%BE%E0%A6%B0%E0%A7%8D%E0%A6%AE%E0%A6%97%E0%A7%87%E0%A6%9F+OR+%E0%A6%AE%E0%A7%8B%E0%A6%B9%E0%A6%BE%E0%A6%AE%E0%A7%8D%E0%A6%AE%E0%A6%A6%E0%A6%AA%E0%A7%81%E0%A6%B0+OR+%E0%A6%AE%E0%A6%A4%E0%A6%BF%E0%A6%9D%E0%A6%BF%E0%A6%B2+OR+%E0%A6%B6%E0%A6%BE%E0%A6%B9%E0%A6%AC%E0%A6%BE%E0%A6%97+OR+%E0%A6%AF%E0%A6%BE%E0%A6%A4%E0%A7%8D%E0%A6%B0%E0%A6%BE%E0%A6%AC%E0%A6%BE%E0%A6%A1%E0%A6%BC%E0%A7%80+OR+%22%E0%A6%AA%E0%A7%81%E0%A6%B0%E0%A6%BE%E0%A6%A8+%E0%A6%A2%E0%A6%BE%E0%A6%95%E0%A6%BE%22)+(%E0%A6%A6%E0%A7%81%E0%A6%B0%E0%A7%8D%E0%A6%98%E0%A6%9F%E0%A6%A8%E0%A6%BE+OR+%E0%A6%86%E0%A6%97%E0%A7%81%E0%A6%A8+OR+%E0%A6%9B%E0%A6%BF%E0%A6%A8%E0%A6%A4%E0%A6%BE%E0%A6%87+OR+%E0%A6%A1%E0%A6%BE%E0%A6%95%E0%A6%BE%E0%A6%A4%E0%A6%BF+OR+%E0%A6%AF%E0%A6%BE%E0%A6%A8%E0%A6%9C%E0%A6%9F+OR+%E0%A6%85%E0%A6%AC%E0%A6%B0%E0%A7%8B%E0%A6%A7)+when:7d+-cricket+-bpl+-election+-court&hl=bn&gl=BD&ceid=BD:bn',
+            'https://news.google.com/rss/search?q=Dhaka+(mugging+OR+snatching+OR+robbery+OR+accident+OR+fire+OR+harassment+OR+roadblock+OR+waterlogging)+when:7d+-diplomacy+-embassy+-india+-russia+-ukraine+-gaza+-minister+-parliament+-election+-cricket+-bpl+-court+-bail+-politician+-proposal&hl=en-BD&gl=BD&ceid=BD:en',
+            'https://news.google.com/rss/search?q=%E0%A6%A2%E0%A6%BE%E0%A6%95%E0%A6%BE+(%E0%A6%9B%E0%A6%BF%E0%A6%A8%E0%A6%A4%E0%A6%BE%E0%A6%87+OR+%E0%A6%A6%E0%A7%81%E0%A6%B0%E0%A7%8D%E0%A6%98%E0%A6%9F%E0%A6%A8%E0%A6%BE+OR+%E0%A6%85%E0%A6%97%E0%A7%8D%E0%A6%A8%E0%A6%BF%E0%A6%95%E0%A6%BE%E0%A6%A3%E0%A7%8D%E0%A6%A1+OR+%E0%A6%86%E0%A6%97%E0%A7%81%E0%A6%A8+OR+%E0%A6%AF%E0%A6%BE%E0%A6%A8%E0%A6%9C%E0%A6%9F+OR+%E0%A6%85%E0%A6%AC%E0%A6%B0%E0%A7%8B%E0%A6%A7+OR+%E0%A6%A1%E0%A6%BE%E0%A6%95%E0%A6%BE%E0%A6%A4%E0%A6%BF+OR+%E0%A6%9C%E0%A6%B2%E0%A6%BE%E0%A6%AC%E0%A6%A6%E0%A7%8D%E0%A6%A7%E0%A6%A4%E0%A6%BE)+when:7d+-diplomacy+-embassy+-india+-russia+-ukraine+-gaza+-minister+-parliament+-election+-cricket+-bpl+-court+-bail+-politician&hl=bn&gl=BD&ceid=BD:bn',
+        ])
+    ))))),
+    'live_traffic_enabled' => (bool) env('NIGHTLIFE_LIVE_TRAFFIC_ENABLED', true),
+    'live_traffic_cache_minutes' => max(1, (int) env('NIGHTLIFE_LIVE_TRAFFIC_CACHE_MINUTES', 5)),
+    'google_places_daily_limit' => max(1, (int) env('NIGHTLIFE_GOOGLE_PLACES_DAILY_LIMIT', 100)),
+    'osm_auto_sync_enabled' => (bool) env('NIGHTLIFE_OSM_AUTO_SYNC_ENABLED', false),
 
     /*
     |--------------------------------------------------------------------------

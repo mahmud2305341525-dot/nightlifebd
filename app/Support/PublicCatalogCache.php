@@ -24,6 +24,8 @@ final class PublicCatalogCache
 
     public const PUBLIC_VENUES_KEY = 'nightlife:catalog:approved_public_venues';
 
+    public const ROUTE_DROPDOWN_VENUES_KEY = 'nightlife:catalog:route_dropdown_venues';
+
     public const REPORTING_VENUES_KEY = 'nightlife:catalog:approved_reporting_venues';
 
     public const SAFE_HAVENS_KEY = 'nightlife:catalog:safe_havens';
@@ -76,6 +78,23 @@ final class PublicCatalogCache
     }
 
     /** @return Collection<int, Venue> */
+    public static function routeDropdownVenues(int $limit = 100): Collection
+    {
+        return Cache::remember(
+            self::ROUTE_DROPDOWN_VENUES_KEY.':'.$limit,
+            self::ttlSeconds(),
+            fn () => Venue::approved()
+                ->where('is_restricted', false)
+                ->orderByRaw("CASE WHEN verification_level IN ('verified', 'owner_verified') THEN 0 ELSE 1 END")
+                ->orderByDesc('external_rating')
+                ->orderByDesc('safety_score')
+                ->orderBy('name')
+                ->limit($limit)
+                ->get(['id', 'name', 'area', 'lat', 'lng'])
+        );
+    }
+
+    /** @return Collection<int, Venue> */
     public static function approvedVenuesForReporting(): Collection
     {
         return Cache::remember(
@@ -116,6 +135,7 @@ final class PublicCatalogCache
         Cache::forget(self::WELCOME_STATS_KEY);
         Cache::forget(self::VENUE_AREAS_KEY);
         Cache::forget(self::PUBLIC_VENUES_KEY);
+        Cache::forget(self::ROUTE_DROPDOWN_VENUES_KEY.':100');
         Cache::forget(self::REPORTING_VENUES_KEY);
         foreach (TimeBucket::ALL as $bucket) {
             Cache::forget(self::cautionKey($bucket));
@@ -132,10 +152,15 @@ final class PublicCatalogCache
         return (string) Cache::rememberForever(self::HEATMAP_VERSION_KEY, fn () => '1');
     }
 
+    public static function forgetHeatmap(): void
+    {
+        Cache::put(self::HEATMAP_VERSION_KEY, (string) ((int) Cache::get(self::HEATMAP_VERSION_KEY, 1) + 1), now()->addDay());
+    }
+
     public static function forgetReports(): void
     {
         Cache::forget(self::WELCOME_STATS_KEY);
-        Cache::put(self::HEATMAP_VERSION_KEY, (string) ((int) Cache::get(self::HEATMAP_VERSION_KEY, 1) + 1), now()->addDay());
+        self::forgetHeatmap();
         foreach (TimeBucket::ALL as $bucket) {
             Cache::forget(self::cautionKey($bucket));
         }

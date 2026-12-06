@@ -67,10 +67,11 @@
                 </div>
                 <span class="text-xs text-slate-500 dark:text-slate-400">{{ __('Owner safety edits in the last 30 days:') }} {{ number_format($ownerSafetyEdits) }}</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
                 @foreach ([
                     ['admin.venues', __('Pending venues'), $pendingVenues, $pendingVenues, __('pending')],
                     ['admin.owners.index', __('Venue owners'), $registeredOwners, $ownersAwaitingVerification, __('awaiting verification')],
+                    ['admin.vendors.index', __('Street vendors'), $registeredVendors, $vendorsPendingReview, __('awaiting review')],
                     ['admin.venue-claims.index', __('Venue claims'), $pendingClaims, $pendingClaims, __('pending')],
                     ['admin.takedowns.index', __('Takedown requests'), $pendingTakedowns, $pendingTakedowns, __('pending')],
                     ['admin.appeals.index', __('Report appeals'), $pendingAppeals, $pendingAppeals, __('pending')],
@@ -86,6 +87,67 @@
                 @endforeach
             </div>
         </section>
+
+        {{-- Live Data Integrations Status & Manual Sync Controls --}}
+        @if (!empty($liveIntegrations))
+            <section aria-labelledby="live-integrations-heading" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 id="live-integrations-heading" class="font-semibold text-slate-900 dark:text-slate-100">🌐 {{ __('Live Data Integrations') }}</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('Status of external Dhaka data feeds, enrichment quotas, and safe manual sync triggers.') }}</p>
+                    </div>
+                    <form method="POST" action="{{ route('admin.live-data.sync') }}" class="inline">
+                        @csrf
+                        <input type="hidden" name="target" value="transit">
+                        <button type="submit" class="px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
+                            🚇 {{ __('Sync MRT & Transit Hubs') }}
+                        </button>
+                    </form>
+                </div>
+
+                @if (session('status'))
+                    <div class="rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-2.5 text-xs text-emerald-800 dark:text-emerald-200">{{ session('status') }}</div>
+                @endif
+                @if (session('error'))
+                    <div class="rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 p-2.5 text-xs text-rose-800 dark:text-rose-200">{{ session('error') }}</div>
+                @endif
+
+                <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    @foreach ($liveIntegrations as $item)
+                        @php
+                            $pillCls = $item['status'] === 'active'
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                : ($item['status'] === 'missing_key'
+                                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300');
+                        @endphp
+                        <div class="rounded-lg border border-slate-200 dark:border-slate-700/70 p-3 flex flex-col justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/40">
+                            <div class="space-y-1">
+                                <div class="flex items-start justify-between gap-1">
+                                    <span class="font-semibold text-slate-900 dark:text-slate-100">{{ $item['name'] }}</span>
+                                    <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold {{ $pillCls }}">{{ $item['status_label'] }}</span>
+                                </div>
+                                @if ($item['count'] !== null)
+                                    <div class="text-slate-600 dark:text-slate-300">{{ __('Records') }}: <strong>{{ number_format($item['count']) }}</strong></div>
+                                @endif
+                                <div class="text-slate-400 dark:text-slate-500">
+                                    {{ __('Last synced') }}: {{ $item['last_synced'] ? \Carbon\Carbon::parse($item['last_synced'])->diffForHumans() : __('Never') }}
+                                </div>
+                            </div>
+                            @if (!empty($item['sync_target']))
+                                <form method="POST" action="{{ route('admin.live-data.sync') }}">
+                                    @csrf
+                                    <input type="hidden" name="target" value="{{ $item['sync_target'] }}">
+                                    <button type="submit" class="w-full px-2.5 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+                                        ↻ {{ __('Sync Now') }}
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         {{-- Charts row --}}
         <div class="grid md:grid-cols-2 gap-4">

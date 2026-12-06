@@ -18,6 +18,12 @@ class DemoReportSeeder extends Seeder
 {
     public function run(): void
     {
+        if (Report::where('analysis_source', 'seed')->exists()) {
+            $this->command?->info('Demo reports already seeded; skipping.');
+
+            return;
+        }
+
         mt_srand(404);
         $local = new LocalAnalyzer;
         $users = User::whereIn('email', array_map(fn ($n) => "{$n}@demo.test", ['rafi', 'nusrat', 'tanvir', 'mim', 'sakib', 'anika']))->orderBy('id')->get();

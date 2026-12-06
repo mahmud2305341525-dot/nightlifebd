@@ -29,6 +29,14 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerate();
 
         $user = Auth::user();
+        if ($user->hasRole('vendor')) {
+            $target = $user->vendorProfile?->verification_status === 'approved'
+                ? 'vendor.dashboard'
+                : 'vendor.status';
+
+            return redirect()->intended(route($target, absolute: false));
+        }
+
         $target = $user->hasAnyRole(['super_admin', 'safety_admin'])
             ? 'admin.dashboard'
             : (($user->hasRole('venue_partner') && $user->ownerProfile?->verification_status === 'approved') ? 'partner.dashboard' : 'dashboard');
