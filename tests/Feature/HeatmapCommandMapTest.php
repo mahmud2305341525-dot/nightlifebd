@@ -23,7 +23,7 @@ class HeatmapCommandMapTest extends TestCase
         $this->seed(RoleSeeder::class);
     }
 
-    public function test_api_heat_supports_time_bucket_category_filters_and_summary(): void
+    public function test_api_heat_supports_time_bucket_category_leaderboard_and_feed(): void
     {
         $user = User::factory()->create(['trust_score' => 0.8]);
 
@@ -87,11 +87,17 @@ class HeatmapCommandMapTest extends TestCase
 
         $harRes->assertJsonCount(1, 'incidents')
             ->assertJsonCount(0, 'dark_spots')
+            ->assertJsonCount(9, 'area_leaderboard')
+            ->assertJsonCount(1, 'safe_havens')
             ->assertJsonPath('incidents.0.category', 'harassment')
             ->assertJsonPath('summary.hotspot_count', 1)
             ->assertJsonPath('summary.dark_spot_count', 0)
             ->assertJsonPath('summary.safe_haven_count', 1)
-            ->assertJsonPath('summary.news_advisory_count', 1);
+            ->assertJsonPath('summary.news_advisory_count', 1)
+            ->assertJsonStructure([
+                'area_leaderboard' => [['name', 'lat', 'lng', 'safety_score', 'grade', 'risk_level', 'reports_count', 'dark_spots_count', 'havens_count', 'live_vendors_count', 'news_count']],
+                'feed' => [['id', 'kind', 'title', 'category', 'severity', 'lat', 'lng', 'time_ago', 'area']],
+            ]);
 
         // Filter: lighting only -> includes DarkSpot and excludes harassment/theft
         $lightRes = $this->getJson(route('api.heat', [
@@ -104,7 +110,7 @@ class HeatmapCommandMapTest extends TestCase
             ->assertJsonPath('summary.hotspot_count', 1)
             ->assertJsonPath('summary.dark_spot_count', 1);
 
-        // Filter: theft with after_midnight time_bucket -> includes theft at higher intensity
+        // Filter: theft with after_midnight time_bucket -> includes theft
         $theftRes = $this->getJson(route('api.heat', [
             'time_bucket' => 'after_midnight',
             'category' => 'theft',
@@ -114,7 +120,7 @@ class HeatmapCommandMapTest extends TestCase
             ->assertJsonPath('incidents.0.category', 'theft');
     }
 
-    public function test_api_heat_inspect_computes_zone_safety_and_validates_dhaka_bounds(): void
+    public function test_api_heat_inspect_returns_lifelines_verdict_and_validates_dhaka_bounds(): void
     {
         $user = User::factory()->create(['trust_score' => 0.9]);
         $vendorUser = User::factory()->create();
@@ -133,13 +139,9 @@ class HeatmapCommandMapTest extends TestCase
             'live_until' => now()->addHours(4),
         ]);
 
-        SafeHaven::create([
-            'type' => 'police',
-            'name' => 'Dhanmondi Police Station',
-            'lat' => 23.7470,
-            'lng' => 90.3750,
-            'phone' => '999',
-        ]);
+        SafeHaven::create(['type' => 'police', 'name' => 'Dhanmondi Police Station', 'lat' => 23.7470, 'lng' => 90.3750, 'phone' => '999']);
+        SafeHaven::create(['type' => 'hospital', 'name' => 'Ibn Sina Hospital', 'lat' => 23.7450, 'lng' => 90.3735, 'phone' => '10601']);
+        SafeHaven::create(['type' => 'transit_hub', 'name' => 'Shahbagh Metro Station', 'lat' => 23.7390, 'lng' => 90.3955]);
 
         Report::create([
             'user_id' => $user->id,
@@ -163,47 +165,60 @@ class HeatmapCommandMapTest extends TestCase
         $res = $this->getJson(route('api.heat.inspect', [
             'lat' => 23.7461,
             'lng' => 90.3742,
+            'radius_km' => 1.2,
         ]))->assertOk();
 
         $res->assertJsonStructure([
-            'lat', 'lng', 'radius_km', 'safety_score', 'risk_level',
+            'lat', 'lng', 'radius_km', 'area_label', 'safety_score', 'grade', 'risk_level', 'verdict',
             'counts' => ['reports', 'dark_spots', 'news_advisories', 'live_vendors', 'safe_havens'],
             'category_breakdown',
+            'nearest' => [
+                'police' => ['name', 'distance_m', 'lat', 'lng'],
+                'hospital' => ['name', 'distance_m', 'lat', 'lng'],
+                'transit' => ['name', 'distance_m', 'lat', 'lng'],
+                'live_vendor' => ['name', 'distance_m', 'lat', 'lng'],
+            ],
             'nearest_haven' => ['name', 'type', 'distance_m', 'lat', 'lng', 'address'],
-            'area_label',
+            'recent_items',
         ])
             ->assertJsonPath('counts.reports', 1)
             ->assertJsonPath('counts.dark_spots', 1)
             ->assertJsonPath('counts.live_vendors', 1)
-            ->assertJsonPath('counts.safe_havens', 1)
-            ->assertJsonPath('nearest_haven.name', 'Dhanmondi Police Station')
+            ->assertJsonPath('nearest.police.name', 'Dhanmondi Police Station')
+            ->assertJsonPath('nearest.hospital.name', 'Ibn Sina Hospital')
+            ->assertJsonPath('nearest.transit.name', 'Shahbagh Metro Station')
+            ->assertJsonPath('nearest.live_vendor.name', 'Dhanmondi Chai Spot')
             ->assertJsonPath('area_label', 'Dhanmondi');
 
         $score = $res->json('safety_score');
         $this->assertGreaterThanOrEqual(0, $score);
         $this->assertLessThanOrEqual(100, $score);
+        $this->assertContains($res->json('grade'), ['A', 'B', 'C', 'D']);
 
         // Out-of-bounds coordinates rejected with 422
         $this->getJson(route('api.heat.inspect', ['lat' => 51.5074, 'lng' => -0.1278]))->assertUnprocessable();
         $this->getJson(route('api.heat.inspect'))->assertUnprocessable();
     }
 
-    public function test_heatmap_renders_command_map_in_en_and_bn_and_respects_vendor_firewall(): void
+    public function test_heatmap_renders_command_center_in_en_and_bn_and_respects_vendor_firewall(): void
     {
         $user = User::factory()->create(['email_verified_at' => now()]);
         $user->syncRoles(['user']);
 
         $this->actingAs($user)->get(route('heatmap.index'))
             ->assertOk()
-            ->assertSee('Dhaka Night-Safety Command Map')
-            ->assertSee('Play Night')
-            ->assertSee('Zone Safety Briefing');
+            ->assertSee('Dhaka Night-Safety Command Center')
+            ->assertSee('Solo Night Mode')
+            ->assertSee('Dhaka Areas')
+            ->assertSee('Zone Audit')
+            ->assertSee('Live Feed');
 
         $this->actingAs($user)->withSession(['locale' => 'bn'])
             ->get(route('heatmap.index'))
             ->assertOk()
-            ->assertSee('ঢাকা রাতের নিরাপত্তা কমান্ড ম্যাপ')
-            ->assertSee('রাত চালু করুন');
+            ->assertSee('ঢাকা রাতের নিরাপত্তা কমান্ড সেন্টার')
+            ->assertSee('সোলো নাইট মোড')
+            ->assertSee('ঢাকার এলাকাসমূহ');
 
         // /reports/create pre-fills coordinates from query params for regular users
         $this->actingAs($user)->get(route('reports.create', ['lat' => '23.7461', 'lng' => '90.3742']))
