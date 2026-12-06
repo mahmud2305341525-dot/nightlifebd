@@ -1,34 +1,287 @@
-/* NightLifeBD map helpers (Leaflet + Carto Voyager / OpenStreetMap fallback, no API key needed) */
+/* NightLifeBD map helpers (Google Maps-style TomTom Night / HD Street / Satellite Hybrid + safe route UI) */
 window.NL = window.NL || {};
 NL.DHAKA = [23.7806, 90.4075];
 NL.colors = { safe: '#16a34a', moderate: '#d97706', caution: '#dc2626', unrated: '#64748b' };
 
-NL.tileLayer = function () {
-    const primary = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 19,
-        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors'
-    });
-
-    let switchedToFallback = false;
-    primary.on('tileerror', function () {
-        if (switchedToFallback || !this._map) {
-            return;
-        }
-        switchedToFallback = true;
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        }).addTo(this._map);
-    });
-
-    return primary;
+NL.hasTomTomTiles = function () {
+    const meta = document.querySelector('meta[name="nl-map-tiles"]');
+    return meta ? meta.content === '1' : false;
 };
 
-NL.map = function (id, center, zoom) {
+NL.createLayerWithFallback = function (primaryUrl, primaryOpts, fallbackUrl, fallbackOpts) {
+    if (!NL.hasTomTomTiles()) {
+        return L.tileLayer(fallbackUrl, fallbackOpts);
+    }
+
+    const group = L.layerGroup();
+    const primary = L.tileLayer(primaryUrl, primaryOpts);
+    let errors = 0;
+    let switched = false;
+
+    primary.on('tileerror', function () {
+        if (switched) {
+            return;
+        }
+        errors += 1;
+        if (errors >= 2) {
+            switched = true;
+            group.removeLayer(primary);
+            L.tileLayer(fallbackUrl, fallbackOpts).addTo(group);
+        }
+    });
+
+    primary.addTo(group);
+    return group;
+};
+
+NL.createBaseViews = function () {
+    return {
+        night: NL.createLayerWithFallback(
+            '/api/map-tiles/basic/night/{z}/{x}/{y}.png',
+            { maxZoom: 19, attribution: '&copy; TomTom' },
+            'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+            { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles &copy; Esri' }
+        ),
+        street: NL.createLayerWithFallback(
+            '/api/map-tiles/basic/main/{z}/{x}/{y}.png',
+            { tileSize: 512, zoomOffset: -1, maxZoom: 19, maxNativeZoom: 18, attribution: '&copy; TomTom' },
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+            { maxZoom: 19, attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors' }
+        ),
+        satellite: L.layerGroup([
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 19,
+                maxNativeZoom: 18,
+                attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
+            }),
+            NL.createLayerWithFallback(
+                '/api/map-tiles/hybrid/main/{z}/{x}/{y}.png',
+                { maxZoom: 19, zIndex: 2, attribution: '&copy; TomTom' },
+                'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+                { maxZoom: 19, zIndex: 2 }
+            )
+        ])
+    };
+};
+
+NL.tileLayer = function () {
+    return NL.createBaseViews().night;
+};
+
+NL.map = function (id, center, zoom, opts) {
+    const options = opts || {};
     const m = L.map(id).setView(center || NL.DHAKA, zoom || 12);
-    NL.tileLayer().addTo(m);
+    const views = NL.createBaseViews();
+
+    let saved = 'night';
+    try {
+        const stored = localStorage.getItem('nl_map_style');
+        if (stored && views[stored]) saved = stored;
+    } catch (e) { /* storage disabled */ }
+
+    let activeKey = (options.style && views[options.style]) ? options.style : saved;
+    let activeLayer = views[activeKey].addTo(m);
+    const switcherButtons = {};
+
+    m.nlSetStyle = function (key) {
+        if (!views[key] || key === activeKey) return;
+        if (activeLayer && m.hasLayer(activeLayer)) {
+            m.removeLayer(activeLayer);
+        }
+        activeKey = key;
+        activeLayer = views[key].addTo(m);
+        if (typeof activeLayer.bringToBack === 'function') {
+            activeLayer.bringToBack();
+        }
+        try { localStorage.setItem('nl_map_style', key); } catch (e) { /* ignore */ }
+        Object.entries(switcherButtons).forEach(([k, btn]) => {
+            btn.classList.toggle('is-active', k === key);
+            btn.setAttribute('aria-pressed', k === key ? 'true' : 'false');
+        });
+    };
+
+    if (!options.hideSwitcher) {
+        const SwitcherControl = L.Control.extend({
+            options: { position: 'topright' },
+            onAdd: function () {
+                const wrap = L.DomUtil.create('div', 'nl-map-switcher');
+                wrap.setAttribute('role', 'group');
+                wrap.setAttribute('aria-label', 'Map style');
+                L.DomEvent.disableClickPropagation(wrap);
+                L.DomEvent.disableScrollPropagation(wrap);
+
+                const items = [
+                    { key: 'night', label: '🌙 Night' },
+                    { key: 'street', label: '🗺️ Street' },
+                    { key: 'satellite', label: '🛰️ Satellite' }
+                ];
+
+                items.forEach(item => {
+                    const btn = L.DomUtil.create('button', item.key === activeKey ? 'is-active' : '', wrap);
+                    btn.type = 'button';
+                    btn.dataset.style = item.key;
+                    btn.textContent = item.label;
+                    btn.setAttribute('aria-pressed', item.key === activeKey ? 'true' : 'false');
+                    btn.addEventListener('click', () => m.nlSetStyle(item.key));
+                    switcherButtons[item.key] = btn;
+                });
+
+                return wrap;
+            }
+        });
+        new SwitcherControl().addTo(m);
+    }
+
     setTimeout(() => m.invalidateSize(), 200);
     return m;
+};
+
+NL.startPin = function (title) {
+    return L.divIcon({
+        className: '',
+        html: `<div class="nl-start-pin" title="${NL.esc(title || 'Start A')}"><span class="nl-start-pin-core"></span></div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
+        popupAnchor: [0, -12]
+    });
+};
+
+NL.destPin = function (title) {
+    return L.divIcon({
+        className: '',
+        html: `<div class="nl-dest-pin" title="${NL.esc(title || 'Destination B')}">
+            <svg width="28" height="36" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M14 1C6.82 1 1 6.82 1 14C1 23.75 14 35 14 35C14 35 27 23.75 27 14C27 6.82 21.18 1 14 1Z" fill="#E11D48" stroke="#FFFFFF" stroke-width="2"/>
+                <circle cx="14" cy="13.5" r="5.5" fill="#FFFFFF"/>
+                <text x="14" y="16" text-anchor="middle" fill="#BE123C" font-size="8.5" font-weight="800" font-family="system-ui, sans-serif">B</text>
+            </svg>
+        </div>`,
+        iconSize: [28, 36],
+        iconAnchor: [14, 34],
+        popupAnchor: [0, -32]
+    });
+};
+
+NL.routePalette = {
+    fastest: { inner: '#3b82f6', casing: '#1e3a8a', weight: 5, casingWeight: 9 },
+    well_lit: { inner: '#8b5cf6', casing: '#4c1d95', weight: 5, casingWeight: 9 },
+    safest: { inner: '#10b981', casing: '#064e3b', weight: 6, casingWeight: 10 },
+};
+
+NL.highlightRoute = function (routeLayers, key, cardSelector) {
+    Object.entries(routeLayers).forEach(([k, entry]) => {
+        const active = k === key;
+        if (entry.casing) {
+            entry.casing.setStyle({
+                opacity: active ? 0.9 : 0.25,
+                weight: active ? (entry.casingWeight + 1) : 5
+            });
+            if (active) entry.casing.bringToFront();
+        }
+        if (entry.line) {
+            entry.line.setStyle({
+                opacity: active ? 0.98 : 0.35,
+                weight: active ? (entry.weight + 1) : 3
+            });
+            if (active) entry.line.bringToFront();
+        }
+        if (entry.pill) {
+            const el = entry.pill.getElement();
+            if (el) el.style.opacity = active ? '1' : '0.45';
+        }
+    });
+
+    if (cardSelector) {
+        document.querySelectorAll(cardSelector).forEach(c => {
+            const match = c.dataset.key === key;
+            c.classList.toggle('ring-2', match);
+            c.classList.toggle('ring-indigo-500', match);
+            c.classList.toggle('shadow-lg', match);
+        });
+    }
+};
+
+NL.renderRoutes = function (map, d, routeLayers, layers, routeLabels, cardSelector) {
+    // 1. Background alternative routes
+    (d.routes || []).forEach((rt, i) => {
+        if (i === d.fastest || i === d.safest || i === d.well_lit || !rt.coords || !rt.coords.length) return;
+        const altCasing = L.polyline(rt.coords, {
+            color: '#334155', weight: 6, opacity: 0.28, lineCap: 'round', lineJoin: 'round'
+        }).addTo(map);
+        const altLine = L.polyline(rt.coords, {
+            color: '#94a3b8', weight: 3.5, opacity: 0.55, lineCap: 'round', lineJoin: 'round'
+        }).addTo(map);
+        layers.push(altCasing, altLine);
+    });
+
+    // 2. Primary routes in z-order (safest last so it sits on top)
+    const seenIndices = new Set();
+    ['fastest', 'well_lit', 'safest'].forEach(key => {
+        const idx = d[key];
+        if (idx === undefined || idx === null) return;
+        const rt = d.routes[idx];
+        if (!rt || !rt.coords || !rt.coords.length) return;
+
+        const pal = NL.routePalette[key] || NL.routePalette.fastest;
+        const isDefault = key === 'safest';
+        const casing = L.polyline(rt.coords, {
+            color: pal.casing,
+            weight: pal.casingWeight,
+            opacity: isDefault ? 0.9 : 0.45,
+            lineCap: 'round',
+            lineJoin: 'round'
+        }).addTo(map);
+
+        const line = L.polyline(rt.coords, {
+            color: pal.inner,
+            weight: pal.weight,
+            opacity: isDefault ? 0.98 : 0.65,
+            lineCap: 'round',
+            lineJoin: 'round'
+        }).addTo(map);
+
+        const labelText = (routeLabels && routeLabels[key]) || key;
+        line.bindPopup(labelText);
+        line.on('click', () => NL.highlightRoute(routeLayers, key, cardSelector));
+
+        let pill = null;
+        const isDominatedDup = !isDefault && (idx === d.safest || seenIndices.has(idx));
+        if (!isDominatedDup) {
+            seenIndices.add(idx);
+            const mid = rt.coords[Math.floor(rt.coords.length / 2)];
+            if (mid) {
+                const dur = Math.round(Number(rt.duration_min || 0));
+                const dist = Number(rt.distance_km || 0).toFixed(1);
+                pill = L.tooltip({
+                    permanent: true,
+                    direction: 'center',
+                    interactive: true,
+                    className: 'nl-eta-pill' + (key === 'safest' ? ' is-safest' : '')
+                })
+                    .setLatLng(mid)
+                    .setContent(`${dur} min · ${dist} km`)
+                    .addTo(map);
+                layers.push(pill);
+            }
+        }
+
+        routeLayers[key] = {
+            casing,
+            line,
+            pill,
+            weight: pal.weight,
+            casingWeight: pal.casingWeight,
+            getBounds: () => line.getBounds()
+        };
+        layers.push(casing, line);
+    });
+
+    // 3. Highlight safest initially if present
+    if (routeLayers.safest) {
+        NL.highlightRoute(routeLayers, 'safest', cardSelector);
+    }
+
+    return routeLayers.safest || routeLayers.fastest || null;
 };
 
 NL.popupText = function (text) {
