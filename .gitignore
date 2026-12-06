@@ -26,4 +26,7 @@ Thumbs.db
 /database/database.sqlite
 /database/backups/
 /nightlifebd
+/playwright-report/
+/test-results/
+/blob-report/
 
