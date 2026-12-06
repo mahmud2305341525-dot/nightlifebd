@@ -18,6 +18,48 @@
     @endslot
 
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+        {{-- Operational Bar: One-Tap Kitchen Prep Time & One-Line Stall Broadcast --}}
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-bold text-slate-700 dark:text-slate-200">⏱️ {{ __('Kitchen Prep Time') }}:</span>
+                    @foreach ([5, 10, 15, 25] as $mins)
+                        <form method="POST" action="{{ route('vendor.live.status') }}" class="inline">
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="prep_time_minutes" value="{{ $mins }}">
+                            <button type="submit"
+                                class="px-3 py-1 rounded-full font-bold border transition {{ (int) ($profile->prep_time_minutes ?? 10) === $mins ? 'bg-amber-600 text-white border-amber-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-amber-400' }}">
+                                ~{{ $mins }} {{ __('min') }}
+                            </button>
+                        </form>
+                    @endforeach
+                </div>
+
+                <a href="{{ route('vendor.live') }}" class="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline">
+                    📡 {{ __('Live Map & Shift') }} →
+                </a>
+            </div>
+
+            <form method="POST" action="{{ route('vendor.live.status') }}" class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                @csrf
+                @method('PATCH')
+                <label for="orders_live_announcement" class="font-semibold text-slate-600 dark:text-slate-300 shrink-0">📢 {{ __('Stall Broadcast') }}:</label>
+                <input id="orders_live_announcement" type="text" name="live_announcement" maxlength="140"
+                       value="{{ old('live_announcement', $profile->live_announcement) }}"
+                       placeholder="{{ __('e.g. Fresh Beef Chaap off the grill — Rd 11 corner') }}"
+                       class="flex-1 min-w-[220px] rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs py-1.5">
+                <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition">
+                    {{ __('Broadcast') }}
+                </button>
+                @if (filled($profile->live_announcement))
+                    <button type="submit" name="clear_announcement" value="1" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold transition">
+                        {{ __('Clear') }}
+                    </button>
+                @endif
+            </form>
+        </section>
+
         <div id="vendor-orders-list" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm divide-y divide-slate-100 dark:divide-slate-800">
             @forelse ($orders as $order)
                 @php

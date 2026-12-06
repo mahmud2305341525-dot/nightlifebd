@@ -137,6 +137,7 @@ class VendorPickupController extends Controller
                 'total_bdt' => $totalBdt,
                 'payment_method' => $validated['payment_method'],
                 'status' => 'queued',
+                'estimated_minutes' => (int) ($vendor->prep_time_minutes ?? 10),
                 'notes' => $validated['notes'] ?? null,
             ]);
         });
