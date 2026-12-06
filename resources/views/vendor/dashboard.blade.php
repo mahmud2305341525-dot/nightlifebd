@@ -7,15 +7,41 @@
                     {{ $profile->typeLabel() }} · {{ $profile->service_area }} · {{ __('Verified Vendor Portal') }}
                 </p>
             </div>
-            <div class="flex items-center gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
                 <a href="{{ route('vendor.orders.index') }}" class="px-3 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-950/50">{{ __('Pickup Queue') }} ({{ $kpis['active_queue'] }})</a>
                 <a href="{{ route('vendor.menu.index') }}" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('Manage Menu') }}</a>
+                <a href="{{ route('vendor.counter-kit') }}" class="px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/40">🖨️ {{ __('Counter QR Kit') }}</a>
                 <a href="{{ route('vendor.deals.index') }}" class="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-600 text-white font-semibold hover:opacity-90">{{ __('Flash Deals') }}</a>
             </div>
         </div>
     @endslot
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {{-- Operational Readiness Strip (Strictly Non-Financial) --}}
+        <section class="rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-gradient-to-r from-amber-50/80 via-white to-indigo-50/70 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/40 px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                <span>⚡</span>
+                <span>{{ __('Operational Readiness') }}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-1 rounded-full font-semibold {{ $profile->isCurrentlyLive() ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300' }}">
+                    {{ $profile->isCurrentlyLive() ? __('Shift: Live') : __('Shift: Offline') }}
+                </span>
+                <span class="px-2.5 py-1 rounded-full font-semibold bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-300">
+                    ⏱️ {{ __('Prep: ~:m min', ['m' => $profile->prep_time_minutes ?? 10]) }}
+                </span>
+                <span class="px-2.5 py-1 rounded-full font-semibold bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                    🍽️ {{ __(':avail / :total items in stock', ['avail' => $kpis['available_menu'], 'total' => $kpis['total_menu']]) }}
+                </span>
+                <span class="px-2.5 py-1 rounded-full font-semibold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300">
+                    🧾 {{ __('Queue: :q active', ['q' => $kpis['active_queue']]) }}
+                </span>
+                <span class="px-2.5 py-1 rounded-full font-semibold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    🧼 {{ __('Hygiene / Safety') }}: {{ $kpis['avg_hygiene'] ? number_format($kpis['avg_hygiene'], 1) : '—' }} / {{ $kpis['avg_safety'] ? number_format($kpis['avg_safety'], 1) : '—' }}
+                </span>
+            </div>
+        </section>
+
         <div class="grid grid-cols-2 lg:grid-cols-6 gap-4">
             <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
                 <div class="text-xs text-slate-500 dark:text-slate-400">{{ __('Shift Status') }}</div>

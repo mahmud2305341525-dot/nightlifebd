@@ -9,7 +9,34 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class VendorProfile extends Model
 {
-    protected $guarded = [];
+    protected $fillable = [
+        'user_id',
+        'stall_name',
+        'vendor_type',
+        'phone',
+        'service_area',
+        'description',
+        'stall_photo_path',
+        'verification_status',
+        'safety_badges',
+        'is_live',
+        'live_lat',
+        'live_lng',
+        'live_area_label',
+        'live_crowd_level',
+        'prep_time_minutes',
+        'live_announcement',
+        'live_started_at',
+        'live_until',
+        'approved_by',
+        'approved_at',
+        'rejection_reason',
+        'accepts_bangla_qr',
+        'bangla_qr_image_path',
+        'bangla_qr_merchant_label',
+    ];
+
+    public const PREP_TIME_OPTIONS = [5, 10, 15, 25, 35];
 
     public const VENDOR_TYPES = [
         'street_food' => 'Street Food Cart',
@@ -67,6 +94,7 @@ class VendorProfile extends Model
             'is_live' => 'boolean',
             'live_lat' => 'float',
             'live_lng' => 'float',
+            'prep_time_minutes' => 'integer',
             'live_started_at' => 'datetime',
             'live_until' => 'datetime',
             'approved_at' => 'datetime',

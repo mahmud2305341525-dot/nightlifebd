@@ -28,12 +28,21 @@
                                 {{ __('Crowd') }}: {{ __(ucfirst($vendor->live_crowd_level)) }}
                             </span>
                         @endif
+                        <span class="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 font-bold">
+                            ⏱️ ~{{ $vendor->prep_time_minutes ?? 10 }} {{ __('min prep') }}
+                        </span>
                     @else
                         <span class="px-3 py-1 rounded-full font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                             {{ __('Currently Offline') }}
                         </span>
                     @endif
                 </div>
+                @if ($vendor->isCurrentlyLive() && filled($vendor->live_announcement))
+                    <div class="rounded-xl border border-amber-300/80 dark:border-amber-700/70 bg-gradient-to-r from-amber-50 to-indigo-50/60 dark:from-amber-950/40 dark:to-indigo-950/40 px-3.5 py-2.5 text-xs">
+                        <span class="font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300 me-1.5">📢 {{ __('Live from the Stall') }}:</span>
+                        <span class="font-medium text-slate-800 dark:text-slate-100">{{ $vendor->live_announcement }}</span>
+                    </div>
+                @endif
                 @if ($vendor->description)
                     <p class="text-sm text-slate-600 dark:text-slate-300">{{ $vendor->description }}</p>
                 @endif

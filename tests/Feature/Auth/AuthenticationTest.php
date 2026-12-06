@@ -3,7 +3,10 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use App\Models\VendorProfile;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -50,5 +53,63 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
         $response->assertRedirect('/');
+    }
+
+    public function test_vendor_portal_switchers_guest_nav_and_vendor_login_redirect(): void
+    {
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee(route('vendor.login', absolute: false))
+            ->assertSee('Street Vendor Portal');
+
+        $this->get('/vendor/login')
+            ->assertOk()
+            ->assertSee(route('login', absolute: false))
+            ->assertSee('Nightlife User / Venue Owner');
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee(route('vendor.login', absolute: false))
+            ->assertSee('Vendor Login')
+            ->assertSee('Vendor Portal');
+
+        $this->seed(RoleSeeder::class);
+
+        $vendor = User::factory()->create([
+            'password' => Hash::make('Vendor@2026!'),
+            'email_verified_at' => now(),
+            'is_banned' => false,
+        ]);
+        $vendor->syncRoles(['vendor']);
+
+        VendorProfile::create([
+            'user_id' => $vendor->id,
+            'stall_name' => 'Banani Night Cart',
+            'vendor_type' => 'night_grill',
+            'phone' => '+8801711112233',
+            'service_area' => 'Banani',
+            'description' => 'Late-night street grill',
+            'verification_status' => 'approved',
+            'approved_at' => now(),
+        ]);
+
+        $this->post('/vendor/login', [
+            'email' => $vendor->email,
+            'password' => 'Vendor@2026!',
+        ])->assertRedirect(route('vendor.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($vendor);
+        $this->get('/dashboard')->assertRedirect(route('vendor.dashboard', absolute: false));
+
+        $this->post('/logout');
+        $this->assertGuest();
+
+        $this->post('/login', [
+            'email' => $vendor->email,
+            'password' => 'Vendor@2026!',
+        ])->assertRedirect(route('vendor.dashboard', absolute: false));
+
+        $this->assertAuthenticatedAs($vendor);
+        $this->get('/dashboard')->assertRedirect(route('vendor.dashboard', absolute: false));
     }
 }

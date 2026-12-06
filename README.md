@@ -155,20 +155,21 @@ flowchart TD
 * **Stale Live-Trip Emergency Alerts**: Inactive trip monitor (`trips:check-stale`) alerting emergency contacts when an active trip stops pinging for 15+ minutes or stalls past duration; includes dead-man switch deduplication (`stale_alerted_at`).
 * **Data Privacy, Export & Safe Deletion**: Self-service JSON personal data export (`GET /profile/export`); safe account deletion disassociating community reports (`user_id = null`, `is_anonymous = true`) to preserve community venue safety scores without foreign key errors.
 
-### Phase 4: UI, UX and Presentation
-* **Mobile Bottom Navigation Bar**: Fixed, thumb-friendly bottom navigation bar for mobile viewports (`md:hidden`) with quick access to Explore, Safe Route, Near Me, SOS, and Profile.
-* **Onboarding Safety Circle Prompt**: Welcoming, explanatory setup card on user dashboard encouraging new users to configure emergency contacts for live trips and SOS alerts.
-* **Actionable Empty States**: Engaging, illustrated empty-state components across contacts, reports, venues, and live trips.
-* **Bangla Typography**: Integrated Google Font `Hind Siliguri` alongside Figtree in Tailwind configuration for native Bangla glyphs and line heights.
+* **Strict Two-Way User vs. Vendor Role Firewall**: Isolated customer experience (`layouts/app.blade.php`) and Street & Pop-Up Vendor Portal (`layouts/vendor.blade.php` under `/vendor/*`). Regular users, partners, and admins are blocked from vendor portal mutations (`403`/`404`), while vendor accounts cannot reserve pickup tokens, post reviews, or view consumer safety widgets.
+* **Street & Pop-Up Vendor Portal (`/vendor/*`)**: Dedicated stall onboarding (`vendor/register`), admin verification queue, live location drop shifts (`vendor_live_sessions` bounded strictly to Dhaka bounds), live menu availability toggles, Flash Deals (`VND-XXXXXX`), event booth applications, and customer feedback insights.
+* **Quick Pickup Queue Tokens (`PKP-*`) with Zero-Refresh Live Sync**: Users reserve pre-queued items on `/vendors/{vendor}` with server-calculated BDT totals; live status updates (`Queued` → `Preparing` → `Ready for Pickup` → `Picked Up`) auto-sync every 6 seconds via stateless JSON endpoints (`/my-pickups/live` & `/vendor/orders/live`, automatically paused when tabs are hidden).
+* **Bangla QR Digital Counter**: Vendors upload stall Bangla QR / MFS images and filterable cashless badges (`/vendors?bangla_qr=1`) so customers can pay safely late at night without carrying cash.
+* **Dhaka MRT Line 6 Last-Train Catcher**: Real-time Sat–Thu vs. Friday metro timetable countdowns (Uttara North ↔ Motijheel), nearest MRT station lookup, and proactive late-night safe-road detour advice across `/dashboard`, `/route`, and `/planner`.
+* **OpenFreeMap WebGL Vector Maps + Route Safety Corridor Proof**: Crisp GPU-accelerated OpenFreeMap vector `Fiord` (Night Navigation) and `Liberty` (Street) layers via `@maplibre/maplibre-gl-leaflet` plus Esri Satellite Hybrid, animated A → B corridor flow lines, up to 8 closest verified Corridor Safe Havens (`<= 400 m`), clickable turn-by-turn OpenRouteService directions, and TomTom Live Traffic overlays.
+* **Live External Intelligence & Bilingual Support**: Open-Meteo Dhaka Weather & AQI, Google Gemini AI with offline Banglish/Bangla lexicon fallback, HeiGIT OpenRouteService + OSRM routing, TomTom traffic flow tiles, and full English / Bengali (`EN` / `বাং`) localization with Hind Siliguri typography.
 
 ---
 
 ## 3. Quick Start (Windows / Local Development)
 
 ### One-Click Launchers (Root Directory)
-* **`RUN_APP.bat`**: Automatic one-click launcher starting Laravel server and Vite assets.
-* **`run.bat`**: Interactive control menu (Run App, Run Tests, Recalculate Scores, Demo Reset).
-* **`RESET_DEMO.bat`**: Resets all demo trips, timers, and flags without wiping seed data.
+* **`RUN_APP.bat`**: Automatic Windows launcher verifying PHP, creating `.env` from `.env.example` if missing, initializing `database/database.sqlite` (or XAMPP MySQL), running pending migrations, linking `public/storage`, and starting `http://127.0.0.1:8000`.
+* **`RESET_DEMO_DATA.bat`**: Resets demo trips, timers, and flags against `database/database.sqlite` without wiping seed data.
 
 ### Manual Setup
 ```bash
@@ -178,41 +179,43 @@ npm install
 copy .env.example .env
 php artisan key:generate
 php artisan migrate
+php artisan storage:link
 npm run build
-php artisan serve
+php artisan serve --host=127.0.0.1 --port=8000
 ```
+
+### Demo Login Cheat Sheet (Local Demo Seed Only)
+
+| Role | Portal URL | Demo Email | Demo Password | Lands On |
+| :--- | :--- | :--- | :--- | :--- |
+| **Regular User** | `/login` | `user@test.com` | `password` | `/dashboard` |
+| **Venue Partner** | `/login` | `partner@test.com` | `password` | `/partner/dashboard` |
+| **Admin (`super_admin`)** | `/login` | `admin@test.com` | `password` | `/admin` |
+| **Street Vendor (`vendor`)** | `/vendor/login` | `vendor@nightlifebd.test` | `Vendor@2026!` | `/vendor/dashboard` |
+
+> **Security Note**: Never commit `.env`, `database/database.sqlite`, or live API keys. Leave optional keys (`GEMINI_API_KEY`, `ORS_API_KEY`, `TOMTOM_API_KEY`) blank in `.env` to run cleanly in offline/fallback mode.
 
 ---
 
 ## 4. Test Suite & Verification
 
-The project includes a comprehensive suite of **195 automated tests with 737 assertions** passing with zero errors or warnings:
+Run the automated PHPUnit test suite and code style check before pushing:
 
 ```bash
-# Run the complete test suite
 php artisan test
-
-# Run tests by phase
-php artisan test --filter=Phase1SecurityAndIntegrityTest
-php artisan test --filter=Phase2SafetyAndEvaluationTest
-php artisan test --filter=Phase3NewFunctionalityTest
+composer lint
+npm run build
 ```
-
-### Test Coverage Highlights:
-- **Phase 1**: CHECK constraints range enforcement (severity, rating, lighting, price tier), duplicate deletion promotion, accessibility badge contrast, `.gitignore` exclusions.
-- **Phase 2**: Multi-tier confidence calculation, duplicate boost suppression for same author, solo-reporter damping, 24h venue cooldown, velocity burst detection, evaluation confusion matrix & F1-score calculation.
-- **Phase 3**: Walking route computation & mode validation, venue right-of-reply authorization & moderation, pending report editing & withdrawal, abuse flagging & duplicate prevention, stale live trip notifications, JSON data export, safe account deletion disassociation.
-- **Regression Suite**: Route scoring & detour caps, offline AI classification (Bangla/Banglish/English), emergency contacts & SOS dispatch, health checks, rate limiting, and end-to-end smoke tests.
 
 ---
 
 ## 5. Technology Stack
 
 - **Framework**: Laravel 12 (PHP 8.2+)
-- **Frontend**: Blade, Tailwind CSS (Dark Mode: Class), Alpine.js, Leaflet.js
+- **Frontend**: Blade, Tailwind CSS (Class Dark Mode), Alpine.js, Leaflet.js + MapLibre GL (`@maplibre/maplibre-gl-leaflet`)
 - **Typography**: Figtree (English) & Hind Siliguri / Noto Sans Bengali (Bangla)
-- **AI Integration**: Configurable Google Gemini model with a fallback model and built-in Bangla/Banglish keyword fallback
-- **Spatial & Maps**: OpenStreetMap attribution, OpenRouteService for production routing, demo-only OSRM fallback
+- **AI & Live Data**: Configurable Google Gemini model + offline Bangla/Banglish keyword fallback, Open-Meteo Weather & AQI, News RSS feeds
+- **Spatial & Routing**: OpenFreeMap WebGL Vector (`Fiord` / `Liberty`), Esri Satellite Hybrid, OpenRouteService (turn-by-turn + GeoJSON), TomTom Live Traffic tiles, demo-only OSRM fallback
 - **Database**: SQLite (Development & Testing) / MySQL UTF8mb4
 - **Testing**: PHPUnit 11 / Laravel Testing Framework
 
@@ -220,16 +223,15 @@ php artisan test --filter=Phase3NewFunctionalityTest
 
 1. Copy `.env.example` to `.env`, set `APP_DEBUG=false`, and generate an app key.
 2. Set `NIGHTLIFE_DEMO_ENABLED=false`.
-3. Run `php artisan migrate --force`.
+3. Run `php artisan migrate --force` and `php artisan storage:link`.
 4. Run `php artisan admin:create --email=admin@example.com`.
 5. Import real public reference data:
    ```bash
    php artisan havens:import
    php artisan venues:import --area="Dhaka Metropolitan"
    ```
-6. Configure a production routing provider and SMTP/transactional mail.
-7. Run `php artisan nightlife:preflight` before traffic is enabled.
-8. Run `php artisan test`, Pint, and `npm run build` before deployment.
+6. Configure production routing/AI keys (`ORS_API_KEY`, `TOMTOM_API_KEY`, `GEMINI_API_KEY`) and SMTP/transactional mail.
+7. Run `php artisan nightlife:preflight`, `php artisan test`, `composer lint`, and `npm run build` before deployment.
 
 ## Account types and environment admin
 

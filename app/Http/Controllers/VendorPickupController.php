@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\VendorMenuItem;
 use App\Models\VendorPickupOrder;
 use App\Models\VendorProfile;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,38 @@ class VendorPickupController extends Controller
             ->paginate(20);
 
         return view('vendors.pickups', [
+            'orders' => $orders,
+        ]);
+    }
+
+    public function live(Request $request): JsonResponse
+    {
+        $orders = $request->user()
+            ->pickupOrders()
+            ->with('vendorProfile:id,stall_name,service_area,live_area_label')
+            ->latest()
+            ->limit(20)
+            ->get()
+            ->map(fn (VendorPickupOrder $order) => [
+                'id' => $order->id,
+                'token_code' => $order->token_code,
+                'vendor_name' => $order->vendorProfile?->stall_name ?? __('Vendor'),
+                'vendor_url' => route('vendors.show', $order->vendor_profile_id),
+                'area_label' => $order->vendorProfile?->live_area_label ?: ($order->vendorProfile?->service_area ?? ''),
+                'status' => $order->status,
+                'status_label' => $order->statusLabel(),
+                'estimated_minutes' => $order->estimated_minutes,
+                'total_bdt' => $order->total_bdt,
+                'payment_method' => $order->payment_method,
+                'payment_method_label' => $order->paymentMethodLabel(),
+                'items' => $order->items_json ?? [],
+                'updated_at_human' => $order->updated_at?->diffForHumans() ?? '',
+                'can_cancel' => $order->status === 'queued',
+                'cancel_url' => route('pickups.cancel', $order),
+            ])
+            ->values();
+
+        return response()->json([
             'orders' => $orders,
         ]);
     }
@@ -104,6 +137,7 @@ class VendorPickupController extends Controller
                 'total_bdt' => $totalBdt,
                 'payment_method' => $validated['payment_method'],
                 'status' => 'queued',
+                'estimated_minutes' => (int) ($vendor->prep_time_minutes ?? 10),
                 'notes' => $validated['notes'] ?? null,
             ]);
         });

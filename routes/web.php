@@ -91,6 +91,7 @@ Route::withoutMiddleware([
 
 Route::get('/heatmap', [HeatmapController::class, 'index'])->name('heatmap.index');
 Route::get('/api/heat', [HeatmapController::class, 'data'])->middleware('throttle:60,1')->name('api.heat');
+Route::get('/api/heat/inspect', [HeatmapController::class, 'inspect'])->middleware('throttle:60,1')->name('api.heat.inspect');
 Route::get('/api/feed', [HeatmapController::class, 'feed'])->middleware('throttle:60,1')->name('api.feed');
 
 Route::middleware('not_vendor')->group(function () {
@@ -168,6 +169,7 @@ Route::middleware(['auth', 'not_banned', 'not_vendor'])->group(function () {
     /* Quick Pickup Queue Tokens (regular user-only, verified) */
     Route::middleware('verified')->group(function () {
         Route::get('/my-pickups', [VendorPickupController::class, 'index'])->name('pickups.index');
+        Route::get('/my-pickups/live', [VendorPickupController::class, 'live'])->name('pickups.live');
         Route::patch('/my-pickups/{order}/cancel', [VendorPickupController::class, 'cancel'])->whereNumber('order')->name('pickups.cancel');
     });
 });
@@ -188,9 +190,12 @@ Route::prefix('vendor')->name('vendor.')->group(function () {
         Route::get('/dashboard', [Vendor\DashboardController::class, 'index'])->name('dashboard');
         Route::get('/live', [Vendor\DashboardController::class, 'live'])->name('live');
         Route::post('/live/start', [Vendor\DashboardController::class, 'startLive'])->name('live.start');
+        Route::patch('/live/status', [Vendor\DashboardController::class, 'updateLiveStatus'])->name('live.status');
         Route::post('/live/stop', [Vendor\DashboardController::class, 'stopLive'])->name('live.stop');
+        Route::get('/counter-kit', [Vendor\DashboardController::class, 'counterKit'])->name('counter-kit');
 
         Route::get('/orders', [Vendor\PickupOrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/live', [Vendor\PickupOrderController::class, 'live'])->name('orders.live');
         Route::patch('/orders/{order}/status', [Vendor\PickupOrderController::class, 'updateStatus'])->whereNumber('order')->name('orders.status');
 
         Route::get('/menu', [Vendor\MenuController::class, 'index'])->name('menu.index');

@@ -8,6 +8,7 @@
         <title>{{ config('app.name', 'NightLifeBD') }}</title>
 
         <link rel="manifest" href="/manifest.webmanifest">
+        <link rel="icon" type="image/x-icon" href="/favicon.ico">
         <link rel="icon" type="image/png" href="/icons/icon-192.png">
         <link rel="apple-touch-icon" href="/icons/icon-192.png">
 

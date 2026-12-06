@@ -79,7 +79,12 @@
                                 </div>
                             </div>
                             @if ($isLive)
-                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 shrink-0">● {{ __('Live') }}</span>
+                                <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">● {{ __('Live') }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-300">
+                                        ~{{ $vendor->prep_time_minutes ?? 10 }} {{ __('min prep') }}
+                                    </span>
+                                </div>
                             @else
                                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 shrink-0">{{ __('Offline') }}</span>
                             @endif
