@@ -80,4 +80,50 @@ class RegistrationTest extends TestCase
             'Expected validation error containing "'.$expectedErrorFragment.'", got: '.implode(' | ', $errors)
         );
     }
+
+    public function test_registration_portals_show_clear_account_types_and_fresh_vendor_can_relogin(): void
+    {
+        $this->get('/register')
+            ->assertOk()
+            ->assertSee('Nightlife User')
+            ->assertSee('Brick-and-Mortar Venue Owner')
+            ->assertSee('Street &amp; Pop-Up Vendors', false)
+            ->assertSee(route('vendor.register', absolute: false))
+            ->assertSee('Street Vendor Portal');
+
+        $this->get('/vendor/register')
+            ->assertOk()
+            ->assertSee(route('register', absolute: false))
+            ->assertSee('Nightlife User / Venue Owner');
+
+        $this->post('/vendor/register', [
+            'name' => 'Fresh Street Vendor',
+            'email' => 'freshvendor@example.com',
+            'password' => 'VendorPass#2026',
+            'password_confirmation' => 'VendorPass#2026',
+            'stall_name' => 'Gulshan Tea Express',
+            'vendor_type' => 'coffee_cart',
+            'phone' => '+8801712345679',
+            'service_area' => 'Gulshan',
+            'description' => 'Hot tandoori chai',
+        ])->assertRedirect(route('vendor.status'));
+
+        $vendor = User::where('email', 'freshvendor@example.com')->firstOrFail();
+        $this->assertTrue($vendor->hasRole('vendor'));
+        $this->assertFalse($vendor->hasRole('user'));
+        $this->assertNotNull($vendor->vendorProfile);
+        $this->assertSame('pending', $vendor->vendorProfile->verification_status);
+
+        $this->post('/vendor/logout')->assertRedirect(route('vendor.login'));
+        $this->assertGuest();
+
+        $this->post('/vendor/login', [
+            'email' => 'freshvendor@example.com',
+            'password' => 'VendorPass#2026',
+        ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('vendor.status', absolute: false));
+
+        $this->assertAuthenticatedAs($vendor);
+    }
 }
