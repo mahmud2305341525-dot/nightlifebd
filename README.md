@@ -41,7 +41,7 @@ flowchart TD
     end
 
     subgraph StorageTier["Data & Persistence Tier"]
-        DB[(Database: SQLite / MySQL with Strict CHECK Constraints)]
+        DB[(Database: MySQL; SQLite for tests and local fallback)]
         AuditLog[(Audit Trail & Versioned Decisions)]
         Backups[(Automated Pre-Migration Backups)]
     end
@@ -168,7 +168,7 @@ flowchart TD
 ## 3. Quick Start (Windows / Local Development)
 
 ### One-Click Launchers (Root Directory)
-* **`RUN_APP.bat`**: Automatic Windows launcher verifying PHP, creating `.env` from `.env.example` if missing, initializing `database/database.sqlite` (or XAMPP MySQL), running pending migrations, linking `public/storage`, and starting `http://127.0.0.1:8000`.
+* **`RUN_APP.bat`**: Automatic Windows launcher verifying PHP, creating `.env` from `.env.example` if missing, preferring MySQL (with SQLite as a local fallback), running pending migrations, linking `public/storage`, and starting `http://127.0.0.1:8000`.
 * **`RESET_DEMO_DATA.bat`**: Resets demo trips, timers, and flags against `database/database.sqlite` without wiping seed data.
 
 ### Manual Setup
@@ -216,7 +216,7 @@ npm run build
 - **Typography**: Figtree (English) & Hind Siliguri / Noto Sans Bengali (Bangla)
 - **AI & Live Data**: Configurable Google Gemini model + offline Bangla/Banglish keyword fallback, Open-Meteo Weather & AQI, News RSS feeds
 - **Spatial & Routing**: OpenFreeMap WebGL Vector (`Fiord` / `Liberty`), Esri Satellite Hybrid, OpenRouteService (turn-by-turn + GeoJSON), TomTom Live Traffic tiles, demo-only OSRM fallback
-- **Database**: SQLite (Development & Testing) / MySQL UTF8mb4
+- **Database**: MySQL UTF8MB4 by default; SQLite for tests and local fallback
 - **Testing**: PHPUnit 11 / Laravel Testing Framework
 
 ## Real-Mode Setup
