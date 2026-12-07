@@ -3,7 +3,7 @@
 # Stage 1: Frontend Vite build
 FROM node:20-alpine AS frontend
 WORKDIR /app
-COPY package.json package-lock.json vite.config.js ./
+COPY package.json package-lock.json vite.config.js tailwind.config.js postcss.config.js ./
 RUN npm ci
 COPY resources ./resources
 COPY public ./public
