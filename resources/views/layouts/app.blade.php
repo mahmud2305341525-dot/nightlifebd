@@ -84,6 +84,22 @@
         @include('partials.demo-controls')
 
         <script>
+            function clearClientEmergencyPii() {
+                ['nl_emergency', 'nl_sos_last', 'nl_sos_queue', 'nl_havens_cache'].forEach(key => {
+                    try { localStorage.removeItem(key); } catch (e) {}
+                });
+                if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                    try { navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_USER_CACHE' }); } catch (e) {}
+                }
+            }
+            @if (session('nl_clear_client_pii'))
+                clearClientEmergencyPii();
+            @endif
+            document.addEventListener('DOMContentLoaded', () => {
+                document.querySelectorAll('form[action$="/logout"]').forEach(form => {
+                    form.addEventListener('submit', clearClientEmergencyPii);
+                });
+            });
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
             }

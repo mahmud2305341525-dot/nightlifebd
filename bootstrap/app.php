@@ -7,7 +7,9 @@ use App\Http\Middleware\EnsureNotVendor;
 use App\Http\Middleware\EnsureTurnstile;
 use App\Http\Middleware\NotBanned;
 use App\Http\Middleware\RequestId;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\TrustProxies;
 use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
@@ -65,7 +67,11 @@ return Application::configure(basePath: dirname(__DIR__))
             Authorize::class,
         ]);
         $middleware->web(append: [SetLocale::class]);
-        $middleware->append(RequestId::class);
+        $middleware->append([
+            TrustProxies::class,
+            RequestId::class,
+            SecurityHeaders::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->report(function (TokenMismatchException $e) {

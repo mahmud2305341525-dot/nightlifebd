@@ -58,10 +58,20 @@
                     </div>
 
                     {{-- QR Code Box --}}
+                    @php
+                        $passQrActive = $booking->isPaid() && ! $booking->isCancelled() && ! $booking->isRefunded() && ! $booking->isRefundPending();
+                    @endphp
                     <div class="flex flex-col items-center shrink-0 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center">
-                        {{-- Clean SVG QR representation --}}
+                        {{-- Genuine standards-compliant ISO-18004 QR SVG carrying ONLY opaque verification token --}}
                         <div id="qr-container" class="w-32 h-32 bg-white p-2 rounded-xl flex items-center justify-center shadow-inner">
-                            <canvas id="qr-canvas" width="120" height="120"></canvas>
+                            @if ($passQrActive && filled($booking->qr_token))
+                                {!! \App\Support\SimpleQrSvg::render((string) $booking->qr_token, 112) !!}
+                            @else
+                                <div class="text-center text-slate-400 px-2">
+                                    <div class="text-2xl">🔒</div>
+                                    <div class="text-[10px] font-semibold leading-tight mt-1">{{ __('Pass Inactive') }}</div>
+                                </div>
+                            @endif
                         </div>
                         <span class="mt-2 text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
                             {{ $booking->booking_reference }}
@@ -239,52 +249,4 @@
         </div>
 
     </div>
-
-    @push('scripts')
-    {{-- QR Code Generator Script (zero external dependencies) --}}
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const canvas = document.getElementById('qr-canvas');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            const token = '{{ $booking->qr_token }}';
-            
-            // Generate a deterministic high-density 2D pattern from token
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, 120, 120);
-
-            ctx.fillStyle = '#0f172a';
-            // Corner positional squares
-            function drawCorner(x, y) {
-                ctx.fillRect(x, y, 28, 28);
-                ctx.clearRect(x + 4, y + 4, 20, 20);
-                ctx.fillRect(x + 8, y + 8, 12, 12);
-            }
-            drawCorner(6, 6);
-            drawCorner(86, 6);
-            drawCorner(6, 86);
-
-            // Hash based matrix
-            let hash = 0;
-            for (let i = 0; i < token.length; i++) {
-                hash = ((hash << 5) - hash) + token.charCodeAt(i);
-                hash |= 0;
-            }
-
-            for (let r = 0; r < 14; r++) {
-                for (let c = 0; c < 14; c++) {
-                    const px = 6 + c * 8;
-                    const py = 6 + r * 8;
-                    // Skip corners
-                    if ((r < 4 && c < 4) || (r < 4 && c > 9) || (r > 9 && c < 4)) continue;
-
-                    const bit = ((hash ^ (r * 17 + c * 31)) & (1 << ((r + c) % 16))) !== 0;
-                    if (bit) {
-                        ctx.fillRect(px, py, 6, 6);
-                    }
-                }
-            }
-        });
-    </script>
-    @endpush
 </x-app-layout>

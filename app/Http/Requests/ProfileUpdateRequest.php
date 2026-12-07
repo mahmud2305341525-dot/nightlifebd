@@ -16,17 +16,31 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
+        $user = $this->user();
+        $isOwner = $user?->isVenueOwner() ?? false;
+        $isOwnerBusinessSubmit = $isOwner && $this->has('business_name') && ! $this->has('email');
+
+        $phoneRule = $isOwner
+            ? [
+                $this->has('business_name') ? 'required' : 'nullable',
+                'string',
+                'max:30',
+                'regex:/^\+?[0-9][0-9 ()-]{7,29}$/',
+                'regex:/^(?:\D*\d){8,}\D*$/',
+            ]
+            : ['nullable', 'string', 'max:30', 'regex:/^01[3-9]\d{8}$/'];
+
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => [$isOwnerBusinessSubmit ? 'sometimes' : 'required', 'string', 'max:255'],
             'email' => [
-                'required',
+                $isOwnerBusinessSubmit ? 'sometimes' : 'required',
                 'string',
                 'lowercase',
                 'email',
                 'max:255',
-                Rule::unique(User::class)->ignore($this->user()->id),
+                Rule::unique(User::class)->ignore($user->id),
             ],
-            'phone' => ['nullable', 'regex:/^01[3-9]\d{8}$/'],
+            'phone' => $phoneRule,
             'gender' => ['nullable', 'in:female,male,other'],
             'city' => ['nullable', 'string', 'max:60'],
             'telegram_chat_id' => ['nullable', 'regex:/^-?\d{5,20}$/'],

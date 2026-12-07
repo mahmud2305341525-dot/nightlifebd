@@ -45,8 +45,16 @@
                 </div>
                 <p class="mt-3 text-slate-700 dark:text-slate-300">{{ $venue->description }}</p>
                 @if ($venue->source === 'osm')
+                    @php
+                        $safeVenueSourceUrl = \App\Support\SafeUrl::httpUrl($venue->source_url);
+                    @endphp
                     <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                        {{ __('Source') }}: <a class="underline" href="{{ $venue->source_url }}" target="_blank" rel="noopener">OpenStreetMap</a>
+                        {{ __('Source') }}:
+                        @if ($safeVenueSourceUrl)
+                            <a class="underline" href="{{ $safeVenueSourceUrl }}" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
+                        @else
+                            <span>OpenStreetMap</span>
+                        @endif
                         · © OpenStreetMap contributors · {{ __('Unverified; security features are not assumed.') }}
                     </p>
                 @elseif ($venue->verification_level === 'owner_verified')
@@ -85,8 +93,9 @@
                     @if ($venue->phone)
                         <li>📞 {{ __('Phone') }}: {{ $venue->phone }}</li>
                     @endif
-                    @if ($venue->website && str_starts_with($venue->website, 'http'))
-                        <li class="col-span-2 truncate">🌐 {{ __('Website') }}: <a href="{{ $venue->website }}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 dark:text-indigo-400 underline">{{ $venue->website }}</a></li>
+                    @php $safeVenueWebsite = \App\Support\SafeUrl::httpUrl($venue->website); @endphp
+                    @if ($safeVenueWebsite)
+                        <li class="col-span-2 truncate">🌐 {{ __('Website') }}: <a href="{{ $safeVenueWebsite }}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 dark:text-indigo-400 underline">{{ $safeVenueWebsite }}</a></li>
                     @endif
                 </ul>
                 <div class="mt-4 flex flex-wrap gap-2 items-center">

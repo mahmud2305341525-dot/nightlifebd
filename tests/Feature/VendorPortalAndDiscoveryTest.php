@@ -379,27 +379,63 @@ class VendorPortalAndDiscoveryTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame('approved', $booth->fresh()->status);
 
-        // Vendor settles fee -> status becomes paid -> QR stall pass works
+        // Paid booth CANNOT self-settle directly when no live/mock gateway is active (SEC-NEW-01)
         $this->actingAs($vendorUser)
             ->post(route('vendor.booths.pay', $booth))
-            ->assertSessionHasNoErrors();
-        $this->assertSame('paid', $booth->fresh()->status);
+            ->assertSessionHas('error');
+        $this->assertSame('approved', $booth->fresh()->status);
+
+        // Gate check-in scanner denies unsettled paid booth
+        $this->actingAs($admin)
+            ->postJson(route('admin.events.checkin'), ['code' => $booth->pass_code])
+            ->assertStatus(422)
+            ->assertJson(['success' => false]);
+
+        // Legitimate free-booth workflow (0 BDT) confirms cleanly and checks in via scanner
+        $freeEvent = Event::create([
+            'title' => 'Dhaka Community Midnight Fair',
+            'category' => 'night_market',
+            'organizer_id' => $admin->id,
+            'area' => 'Banani',
+            'address' => 'Banani Road 11',
+            'starts_at' => now()->addDays(2),
+            'ends_at' => now()->addDays(3),
+            'description' => 'Free community night stalls',
+            'status' => 'published',
+            'vendor_booth_slots' => 5,
+            'vendor_booth_fee_bdt' => 0,
+        ]);
 
         $this->actingAs($vendorUser)
-            ->get(route('vendor.booths.pass', $booth))
+            ->post(route('vendor.events.apply', $freeEvent), ['booth_label' => 'Free Stall F-01'])
+            ->assertSessionHasNoErrors();
+        $freeBooth = EventVendorBooth::where('event_id', $freeEvent->id)->where('vendor_profile_id', $vendorProfile->id)->firstOrFail();
+
+        $this->actingAs($admin)
+            ->post(route('admin.vendors.booths.approve', $freeBooth))
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($vendorUser)
+            ->post(route('vendor.booths.pay', $freeBooth))
+            ->assertSessionHas('status');
+        $this->assertSame('paid', $freeBooth->fresh()->status);
+        $this->assertSame('free', $freeBooth->fresh()->payment_status);
+
+        $this->actingAs($vendorUser)
+            ->get(route('vendor.booths.pass', $freeBooth))
             ->assertOk()
-            ->assertSee($booth->pass_code);
+            ->assertSee($freeBooth->pass_code);
 
         // Admin QR gate scanner checks in VBOOTH-... code cleanly and blocks duplicate scan
         $this->actingAs($admin)
-            ->postJson(route('admin.events.checkin'), ['code' => $booth->pass_code])
+            ->postJson(route('admin.events.checkin'), ['code' => $freeBooth->pass_code])
             ->assertOk()
             ->assertJson(['success' => true]);
 
-        $this->assertNotNull($booth->fresh()->checked_in_at);
+        $this->assertNotNull($freeBooth->fresh()->checked_in_at);
 
         $this->actingAs($admin)
-            ->postJson(route('admin.events.checkin'), ['code' => $booth->pass_code])
+            ->postJson(route('admin.events.checkin'), ['code' => $freeBooth->pass_code])
             ->assertStatus(409)
             ->assertJson(['success' => false]);
 
@@ -408,6 +444,7 @@ class VendorPortalAndDiscoveryTest extends TestCase
 
     public function test_vendor_demo_seeder_is_idempotent(): void
     {
+        config(['nightlife.demo_enabled' => true]);
         $this->seed(VendorDemoSeeder::class);
         $this->seed(VendorDemoSeeder::class);
 

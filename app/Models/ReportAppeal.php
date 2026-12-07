@@ -16,7 +16,7 @@ class ReportAppeal extends Model
 
     public function report(): BelongsTo
     {
-        return $this->belongsTo(Report::class);
+        return $this->belongsTo(Report::class)->withTrashed();
     }
 
     public function user(): BelongsTo

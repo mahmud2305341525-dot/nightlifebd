@@ -11,7 +11,18 @@ class AiTaskService
 
     public function json(string $feature, string $promptVersion, string $prompt, int $dailyBudget = 20): ?array
     {
-        if (! (bool) config('nightlife.ai_enabled', true)) {
+        return $this->runWithGuard($feature, $promptVersion, $dailyBudget, fn () => $this->gemini->json($prompt));
+    }
+
+    public function visionJson(string $feature, string $promptVersion, string $prompt, string $base64, string $mimeType, int $dailyBudget = 100): ?array
+    {
+        return $this->runWithGuard($feature, $promptVersion, $dailyBudget, fn () => $this->gemini->visionJson($prompt, $base64, $mimeType));
+    }
+
+    /** @param callable(): (?array) $invoker */
+    private function runWithGuard(string $feature, string $promptVersion, int $dailyBudget, callable $invoker): ?array
+    {
+        if (! $this->gemini->enabled()) {
             $this->log($feature, $promptVersion, 'disabled', 0);
 
             return null;
@@ -34,7 +45,7 @@ class AiTaskService
         Cache::put($budgetKey, $used + 1, now()->addDay());
 
         $started = hrtime(true);
-        $result = $this->gemini->json($prompt);
+        $result = $invoker();
         $latency = (int) round((hrtime(true) - $started) / 1_000_000);
         if ($result === null) {
             $failKey = 'nightlife:ai:failures:'.$feature;

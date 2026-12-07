@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Venue;
 use App\Services\AiTaskService;
 use App\Services\IncidentEvaluationService;
+use App\Support\PortableQuery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +53,7 @@ class DashboardController extends Controller
         // Reports trend (last 30 days, per day)
         $reportsTrend = Report::query()
             ->where('created_at', '>=', $thirtyDaysAgo)
-            ->selectRaw('DATE(created_at) as day, COUNT(*) as total')
+            ->selectRaw(PortableQuery::dateColumnExpr('created_at', DB::connection()).' as day, COUNT(*) as total')
             ->groupBy('day')
             ->orderBy('day')
             ->pluck('total', 'day')
@@ -109,13 +110,16 @@ class DashboardController extends Controller
             ->filter(fn ($v) => $v->incident_count > 0);
 
         // --- User & owner statistics (consolidated conditional aggregates) ---
+        $driver = DB::connection()->getDriverName();
+        $isBannedCondition = $driver === 'pgsql' ? 'is_banned IS TRUE' : 'is_banned = 1';
+
         $userStats = User::query()
-            ->selectRaw('
+            ->selectRaw("
                 COUNT(*) as total_users,
                 COALESCE(SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END), 0) as active_week,
                 COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) as new_week,
-                COALESCE(SUM(CASE WHEN is_banned = 1 THEN 1 ELSE 0 END), 0) as banned_users
-            ', [$sevenDaysAgo, $sevenDaysAgo])
+                COALESCE(SUM(CASE WHEN {$isBannedCondition} THEN 1 ELSE 0 END), 0) as banned_users
+            ", [$sevenDaysAgo, $sevenDaysAgo])
             ->first();
         $totalUsers = (int) ($userStats->total_users ?? 0);
         $activeUsersWeek = (int) ($userStats->active_week ?? 0);
@@ -147,10 +151,11 @@ class DashboardController extends Controller
 
         // --- Moderation stats ---
         $pendingReports = $reportCounts['pending'] ?? 0;
-        $driver = DB::connection()->getDriverName();
-        $rawAvgExpr = $driver === 'sqlite'
-            ? 'AVG((julianday(verified_at) - julianday(created_at)) * 24) as avg_hours'
-            : 'AVG(TIMESTAMPDIFF(HOUR, created_at, verified_at)) as avg_hours';
+        $rawAvgExpr = match ($driver) {
+            'sqlite' => 'AVG((julianday(verified_at) - julianday(created_at)) * 24) as avg_hours',
+            'pgsql' => 'AVG(EXTRACT(EPOCH FROM (verified_at - created_at)) / 3600.0) as avg_hours',
+            default => 'AVG(TIMESTAMPDIFF(SECOND, created_at, verified_at) / 3600.0) as avg_hours',
+        };
 
         $avgResolutionHours = Report::whereNotNull('verified_at')
             ->where('verified_at', '>=', $thirtyDaysAgo)

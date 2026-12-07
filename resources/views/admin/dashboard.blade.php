@@ -472,7 +472,7 @@
             data: {
                 labels: trendLabels.map(d => d.slice(5)), // MM-DD
                 datasets: [{
-                    label: '{{ __("Reports") }}',
+                    label: @json(__('Reports')),
                     data: trendData,
                     borderColor: '#6366f1',
                     backgroundColor: 'rgba(99,102,241,0.1)',
@@ -524,7 +524,7 @@
             data: {
                 labels: scoreBrackets,
                 datasets: [{
-                    label: '{{ __("Venues") }}',
+                    label: @json(__('Venues')),
                     data: scoreCounts,
                     backgroundColor: scoreColors,
                     borderRadius: 6,

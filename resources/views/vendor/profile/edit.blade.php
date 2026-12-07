@@ -89,7 +89,7 @@
 
                 @if ($profile->bangla_qr_image_path)
                     <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                        <img src="{{ asset('storage/'.$profile->bangla_qr_image_path) }}" alt="{{ __('Bangla QR') }}" class="w-16 h-16 object-contain rounded-lg bg-white border border-slate-200">
+                        <img src="{{ route('vendors.qr', $profile) }}" alt="{{ __('Bangla QR') }}" class="w-16 h-16 object-contain rounded-lg bg-white border border-slate-200">
                         <div class="text-xs text-slate-600 dark:text-slate-300">
                             <div class="font-semibold">{{ __('Current QR Code Uploaded') }}</div>
                             <div>{{ $profile->bangla_qr_merchant_label ?: $profile->stall_name }}</div>
@@ -117,5 +117,46 @@
 
             <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white font-bold text-xs">{{ __('Update Password') }}</button>
         </form>
+
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
+            <div>
+                <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">📦 {{ __('Data Portability & Privacy') }}</h2>
+                <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                    {{ __('Download a portable JSON archive of your vendor profile, menu, flash deals, booth applications, pickup queue tokens, and account details.') }}
+                </p>
+            </div>
+            <form method="POST" action="{{ route('vendor.privacy.export.confirmed') }}" class="space-y-3 max-w-md">
+                @csrf
+                <div>
+                    <x-input-label for="vendor_export_current_password" :value="__('Confirm current password to export')" />
+                    <x-text-input id="vendor_export_current_password" name="current_password" type="password" class="mt-1 block w-full text-xs" autocomplete="current-password" required />
+                    <x-input-error :messages="$errors->get('current_password')" class="mt-1" />
+                </div>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs">
+                    ⬇️ {{ __('Download My Data (JSON)') }}
+                </button>
+            </form>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-6 shadow-sm space-y-4">
+            <div>
+                <h2 class="text-base font-bold text-rose-700 dark:text-rose-400">{{ __('Delete Vendor Account') }}</h2>
+                <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                    {{ __('Permanently deletes your login credentials and private contact data while archiving booth fee settlements and pickup order records as required for audit integrity.') }}
+                </p>
+            </div>
+            <form method="POST" action="{{ route('vendor.privacy.destroy') }}" class="space-y-3 max-w-md" onsubmit="return confirm(@json(__('Are you sure you want to delete your vendor account?')))">
+                @csrf
+                @method('DELETE')
+                <div>
+                    <x-input-label for="vendor_delete_password" :value="__('Password')" />
+                    <x-text-input id="vendor_delete_password" name="password" type="password" class="mt-1 block w-full text-xs" autocomplete="current-password" required />
+                    <x-input-error :messages="$errors->userDeletion->get('password')" class="mt-1" />
+                </div>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">
+                    {{ __('Delete Account') }}
+                </button>
+            </form>
+        </div>
     </div>
 @endcomponent

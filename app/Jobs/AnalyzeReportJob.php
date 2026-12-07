@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Report;
+use App\Services\IncidentPhotoService;
 use App\Services\ReportAnalyzer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -37,7 +38,7 @@ class AnalyzeReportJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return [10, 30];
     }
 
-    public function handle(ReportAnalyzer $analyzer): void
+    public function handle(ReportAnalyzer $analyzer, ?IncidentPhotoService $photoService = null): void
     {
         $report = Report::find($this->reportId);
         if (! $report) {
@@ -45,6 +46,7 @@ class AnalyzeReportJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         $analyzer->analyze($report);
+        ($photoService ?? app(IncidentPhotoService::class))->analyzeStoredPhotosForReport($report);
     }
 
     public function failed(\Throwable $e): void

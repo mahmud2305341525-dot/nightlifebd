@@ -3,20 +3,28 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Vendor\Concerns\ResolvesVendorProfile;
 use App\Models\VendorProfile;
+use App\Services\AccountDeletionService;
+use App\Services\IncidentPhotoService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
 {
+    use ResolvesVendorProfile;
+
     public function edit(Request $request): View
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         return view('vendor.profile.edit', [
             'user' => $request->user(),
@@ -27,10 +35,10 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function updateProfile(Request $request): RedirectResponse
+    public function updateProfile(Request $request, IncidentPhotoService $photoService): RedirectResponse
     {
         $user = $request->user();
-        $profile = $user->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -46,30 +54,63 @@ class ProfileController extends Controller
             'bangla_qr_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
-        $user->update([
-            'name' => $validated['name'],
-            'phone' => $validated['phone'],
-        ]);
+        $oldQrPath = $profile->bangla_qr_image_path;
+        $newQrPath = null;
+        $qrDiskName = config('filesystems.disks.vendor_qr.driver') === 's3' ? 'vendor_qr' : 'public';
+        $qrDisk = Storage::disk($qrDiskName);
 
-        $qrPath = $profile->bangla_qr_image_path;
         if ($request->hasFile('bangla_qr_image')) {
-            if ($qrPath && Storage::disk('public')->exists($qrPath)) {
-                Storage::disk('public')->delete($qrPath);
+            try {
+                $sanitized = $photoService->sanitizeSingleImage($request->file('bangla_qr_image'), 1200);
+            } catch (ValidationException $e) {
+                throw ValidationException::withMessages([
+                    'bangla_qr_image' => collect($e->errors())->flatten()->all(),
+                ]);
             }
-            $qrPath = $request->file('bangla_qr_image')->store('vendor-qr', 'public');
+
+            $candidatePath = 'vendor-qr/'.Str::random(40).'.'.$sanitized['extension'];
+            if (! $qrDisk->put($candidatePath, $sanitized['bytes'], 'private')) {
+                return back()->withErrors([
+                    'bangla_qr_image' => __('Could not store uploaded Bangla QR image. Existing image was preserved.'),
+                ])->withInput();
+            }
+            $newQrPath = $candidatePath;
         }
 
-        $profile->update([
-            'stall_name' => $validated['stall_name'],
-            'vendor_type' => $validated['vendor_type'],
-            'phone' => $validated['phone'],
-            'service_area' => $validated['service_area'],
-            'description' => $validated['description'] ?? null,
-            'safety_badges' => array_values($validated['safety_badges'] ?? []),
-            'accepts_bangla_qr' => (bool) ($validated['accepts_bangla_qr'] ?? false),
-            'bangla_qr_merchant_label' => $validated['bangla_qr_merchant_label'] ?? null,
-            'bangla_qr_image_path' => $qrPath,
-        ]);
+        try {
+            DB::transaction(function () use ($user, $profile, $validated, $newQrPath, $oldQrPath) {
+                $user->update([
+                    'name' => $validated['name'],
+                    'phone' => $validated['phone'],
+                ]);
+
+                $profile->update([
+                    'stall_name' => $validated['stall_name'],
+                    'vendor_type' => $validated['vendor_type'],
+                    'phone' => $validated['phone'],
+                    'service_area' => $validated['service_area'],
+                    'description' => $validated['description'] ?? null,
+                    'safety_badges' => array_values($validated['safety_badges'] ?? []),
+                    'accepts_bangla_qr' => (bool) ($validated['accepts_bangla_qr'] ?? false),
+                    'bangla_qr_merchant_label' => $validated['bangla_qr_merchant_label'] ?? null,
+                    'bangla_qr_image_path' => $newQrPath ?? $oldQrPath,
+                ]);
+            }, 3);
+        } catch (\Throwable $e) {
+            if ($newQrPath && $qrDisk->exists($newQrPath)) {
+                $qrDisk->delete($newQrPath);
+            }
+            throw $e;
+        }
+
+        // Only remove previous QR image after replacement succeeded and committed.
+        if ($newQrPath && $oldQrPath && $oldQrPath !== $newQrPath) {
+            if ($qrDisk->exists($oldQrPath)) {
+                $qrDisk->delete($oldQrPath);
+            } elseif (Storage::disk('public')->exists($oldQrPath)) {
+                Storage::disk('public')->delete($oldQrPath);
+            }
+        }
 
         return back()->with('status', __('Vendor profile updated.'));
     }
@@ -86,5 +127,16 @@ class ProfileController extends Controller
         ]);
 
         return back()->with('status', __('Password updated successfully.'));
+    }
+
+    public function destroyAccount(Request $request, AccountDeletionService $deletionService): RedirectResponse
+    {
+        $request->validateWithBag('userDeletion', [
+            'password' => ['required', 'current_password'],
+        ]);
+
+        $deletionService->deleteAccount($request->user(), $request);
+
+        return redirect()->route('vendor.login')->with('nl_clear_client_pii', true);
     }
 }

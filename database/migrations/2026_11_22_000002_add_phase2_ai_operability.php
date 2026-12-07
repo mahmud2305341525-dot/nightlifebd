@@ -42,7 +42,15 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('dark_spots', fn (Blueprint $table) => $table->dropColumn(['status', 'moderator_confirmed_at']));
+        Schema::table('dark_spots', function (Blueprint $table) {
+            if (Schema::hasIndex('dark_spots', 'dark_spots_status_index')) {
+                $table->dropIndex('dark_spots_status_index');
+            }
+            $cols = array_values(array_filter(['status', 'moderator_confirmed_at'], fn ($c) => Schema::hasColumn('dark_spots', $c)));
+            if ($cols !== []) {
+                $table->dropColumn($cols);
+            }
+        });
         Schema::table('report_photos', fn (Blueprint $table) => $table->dropColumn([
             'ai_relevance', 'ai_faces_blur_suggested', 'ai_explicit_flagged', 'ai_advice',
         ]));

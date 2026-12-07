@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\EventVendorBooth;
 use App\Models\VendorProfile;
+use App\Support\PortableQuery;
 use App\Support\PublicCatalogCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,11 +20,14 @@ class VendorModerationController extends Controller
     {
         $vendors = VendorProfile::with(['user:id,name,email,is_banned', 'approver:id,name'])
             ->when($request->filled('q'), function ($query) use ($request) {
-                $term = '%'.trim((string) $request->q).'%';
+                $term = trim((string) $request->q);
                 $query->where(function ($sub) use ($term) {
-                    $sub->where('stall_name', 'like', $term)
-                        ->orWhere('service_area', 'like', $term)
-                        ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $term)->orWhere('email', 'like', $term));
+                    PortableQuery::whereContains($sub, 'stall_name', $term);
+                    PortableQuery::orWhereContains($sub, 'service_area', $term);
+                    $sub->orWhereHas('user', function ($u) use ($term) {
+                        PortableQuery::whereContains($u, 'name', $term);
+                        PortableQuery::orWhereContains($u, 'email', $term);
+                    });
                 });
             })
             ->when($request->filled('status'), fn ($q) => $q->where('verification_status', $request->status))
@@ -41,6 +45,8 @@ class VendorModerationController extends Controller
 
     public function approve(Request $request, VendorProfile $vendor): RedirectResponse
     {
+        $vendor->loadMissing('user');
+
         DB::transaction(function () use ($request, $vendor) {
             if ($vendor->user && ! $vendor->user->hasRole('vendor')) {
                 $vendor->user->assignRole(Role::findOrCreate('vendor'));
@@ -116,26 +122,52 @@ class VendorModerationController extends Controller
 
     public function approveBooth(Request $request, EventVendorBooth $booth): RedirectResponse
     {
-        $booth->update(['status' => 'approved']);
+        $outcome = DB::transaction(function () use ($request, $booth) {
+            $locked = EventVendorBooth::whereKey($booth->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === 'paid') {
+                return 'paid';
+            }
 
-        AuditLog::record($request->user()->id, 'vendor_booth.approved', [
-            'booth_id' => $booth->id,
-            'event_id' => $booth->event_id,
-            'vendor_profile_id' => $booth->vendor_profile_id,
-        ]);
+            $locked->update(['status' => 'approved']);
+
+            AuditLog::record($request->user()->id, 'vendor_booth.approved', [
+                'booth_id' => $locked->id,
+                'event_id' => $locked->event_id,
+                'vendor_profile_id' => $locked->vendor_profile_id,
+            ]);
+
+            return 'ok';
+        }, 3);
+
+        if ($outcome === 'paid') {
+            return back()->with('error', __('Settled booths cannot be reset to approved.'));
+        }
 
         return back()->with('status', __('Event vendor booth approved.'));
     }
 
     public function rejectBooth(Request $request, EventVendorBooth $booth): RedirectResponse
     {
-        $booth->update(['status' => 'rejected']);
+        $outcome = DB::transaction(function () use ($request, $booth) {
+            $locked = EventVendorBooth::whereKey($booth->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === 'paid') {
+                return 'paid';
+            }
 
-        AuditLog::record($request->user()->id, 'vendor_booth.rejected', [
-            'booth_id' => $booth->id,
-            'event_id' => $booth->event_id,
-            'vendor_profile_id' => $booth->vendor_profile_id,
-        ]);
+            $locked->update(['status' => 'rejected']);
+
+            AuditLog::record($request->user()->id, 'vendor_booth.rejected', [
+                'booth_id' => $locked->id,
+                'event_id' => $locked->event_id,
+                'vendor_profile_id' => $locked->vendor_profile_id,
+            ]);
+
+            return 'ok';
+        }, 3);
+
+        if ($outcome === 'paid') {
+            return back()->with('error', __('Settled booths cannot be rejected.'));
+        }
 
         return back()->with('status', __('Event vendor booth rejected.'));
     }

@@ -288,8 +288,8 @@
                     </summary>
                     <ol class="divide-y divide-slate-100 dark:divide-slate-800 max-h-64 overflow-y-auto text-xs">
                         ${steps.map((s, i) => `
-                            <li class="px-4 py-2.5 flex items-start justify-between gap-3 ${s.lat != null ? 'cursor-pointer hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40' : ''}"
-                                ${s.lat != null ? `onclick="NL.focusStep(map, ${Number(s.lat)}, ${Number(s.lng)}, ${JSON.stringify(String(s.instruction || ''))}, layers)"` : ''}>
+                            <li class="px-4 py-2.5 flex items-start justify-between gap-3 ${s.lat != null ? 'route-step-btn cursor-pointer hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40' : ''}"
+                                ${s.lat != null ? `data-step-idx="${i}"` : ''}>
                                 <div class="flex items-start gap-2 min-w-0">
                                     <span class="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">${i + 1}</span>
                                     <span class="text-slate-700 dark:text-slate-200">${NL.esc(s.instruction)}</span>
@@ -299,6 +299,14 @@
                         `).join('')}
                     </ol>
                 </details>`;
+                container.querySelectorAll('.route-step-btn').forEach(itemEl => {
+                    itemEl.addEventListener('click', () => {
+                        const s = steps[parseInt(itemEl.dataset.stepIdx, 10)];
+                        if (s && s.lat != null) {
+                            NL.focusStep(map, Number(s.lat), Number(s.lng), String(s.instruction || ''), layers);
+                        }
+                    });
+                });
             }
 
             function highlightRoute(key) {
@@ -331,27 +339,26 @@
                 const buildCard = (key, obj, color, emoji) => {
                     if (!obj) return '';
                     return `<div class="pareto-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm border-l-4 p-4 cursor-pointer transition-all hover:shadow-md"
-                                data-key="${key}"
-                                style="border-left-color:${color}"
-                                onclick="highlightRoute('${key}')">
+                                data-key="${NL.esc(key)}"
+                                style="border-left-color:${color}">
                         <div class="flex justify-between items-start mb-2">
                             <div class="flex items-center gap-2">
                                 <span class="text-lg">${emoji}</span>
                                 <span class="font-bold text-sm" style="color:${color}">${NL.esc(obj.label)}</span>
                             </div>
                             <span class="text-xs font-bold px-2 py-0.5 rounded-full border ${gradeCls(obj.grade)}">
-                                ${obj.grade === 'U' ? @json(__('Unrated')) : ('@lang('Grade') ' + obj.grade)}
+                                ${obj.grade === 'U' ? @json(__('Unrated')) : (@json(__('Grade')) + ' ' + NL.esc(obj.grade))}
                             </span>
                         </div>
                         <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-700 dark:text-slate-300">
-                            <div>🛣️ ${obj.distance_km} km</div>
-                            <div>⏱️ ${obj.duration_min} min</div>
-                            <div>⚠️ ${obj.incidents} @lang('incidents')</div>
-                            <div>🌑 ${obj.dark_spots} @lang('dark spots')</div>
-                            <div>🏥 ${obj.havens} @lang('help pts')</div>
-                            <div>📊 ${obj.risk_per_km} @lang('risk/km')</div>
+                            <div>🛣️ ${Number(obj.distance_km)} km</div>
+                            <div>⏱️ ${Number(obj.duration_min)} min</div>
+                            <div>⚠️ ${Number(obj.incidents)} @lang('incidents')</div>
+                            <div>🌑 ${Number(obj.dark_spots)} @lang('dark spots')</div>
+                            <div>🏥 ${Number(obj.havens)} @lang('help pts')</div>
+                            <div>📊 ${Number(obj.risk_per_km)} @lang('risk/km')</div>
                         </div>
-                        ${obj.extra_min > 0 ? `<div class="mt-2 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 rounded-lg px-2 py-1">+${obj.extra_min} min · +${obj.extra_km} km @lang('vs fastest')</div>` : ''}
+                        ${obj.extra_min > 0 ? `<div class="mt-2 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 rounded-lg px-2 py-1">+${Number(obj.extra_min)} min · +${Number(obj.extra_km)} km @lang('vs fastest')</div>` : ''}
                         ${obj.recommendation_reason ? `<div class="mt-2 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 rounded-lg p-2 border border-slate-100 dark:border-slate-700 flex items-start gap-1.5"><span class="text-xs">💡</span><span>${NL.esc(obj.recommendation_reason)}</span></div>` : ''}
                     </div>`;
                 };
@@ -368,7 +375,7 @@
                         <div class="min-w-0 flex-1">
                             <div class="font-semibold">${isUnmonitored ? @json(__('Unmonitored Corridor · Lack of reports is not proof of safety')) : (isLimited ? @json(__('Limited Evidence on Record')) : @json(__('Sufficient Community Evidence')))}</div>
                             <div class="text-[11px] mt-0.5 text-slate-600 dark:text-slate-400">${NL.esc(d.confidence.disclaimer)}</div>
-                            ${d.confidence.unverified_alerts > 0 ? `<div class="text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-1">⚠️ ${d.confidence.unverified_alerts} @lang('unverified alert(s) under review in this area.')</div>` : ''}
+                            ${d.confidence.unverified_alerts > 0 ? `<div class="text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-1">⚠️ ${Number(d.confidence.unverified_alerts)} @lang('unverified alert(s) under review in this area.')</div>` : ''}
                         </div>
                     </div>`;
                 }
@@ -399,10 +406,10 @@
                     cardsHTML += `<div class="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-950/40 dark:to-emerald-950/30 rounded-xl shadow-sm border border-green-200 dark:border-green-800 p-4">
                         <div class="font-bold text-sm text-green-800 dark:text-green-300 mb-1">🎯 @lang('Cost of Safety')</div>
                         <p class="text-xs text-green-700 dark:text-green-300/90">
-                            @lang('Trading') <strong>${safest.extra_min} @lang('minute(s)')</strong> @lang('of detour buys you a')
+                            @lang('Trading') <strong>${Number(safest.extra_min)} @lang('minute(s)')</strong> @lang('of detour buys you a')
                             <strong>@lang('Grade') ${NL.esc(safest.grade)}</strong> @lang('route that avoids')
-                            <strong>${Math.max(0, t.fastest.incidents - safest.incidents)}</strong> @lang('incident area(s)')
-                            @lang('and passes') <strong>${safest.havens}</strong> @lang('help point(s).')
+                            <strong>${Number(Math.max(0, t.fastest.incidents - safest.incidents))}</strong> @lang('incident area(s)')
+                            @lang('and passes') <strong>${Number(safest.havens)}</strong> @lang('help point(s).')
                         </p>
                     </div>`;
                 }
@@ -410,6 +417,9 @@
                 cardsHTML += `<div id="steps-drawer"></div>`;
                 cardsHTML += `<div class="text-xs text-slate-500 dark:text-slate-400 px-1">@lang('Routing by') ${NL.esc(d.source)}. @lang('Routes more than 30% longer than the fastest are never recommended.')</div>`;
                 res.innerHTML = cardsHTML;
+                res.querySelectorAll('.pareto-card').forEach(card => {
+                    card.addEventListener('click', () => highlightRoute(card.dataset.key));
+                });
 
                 // Highlight safest route by default
                 highlightRoute('safest');

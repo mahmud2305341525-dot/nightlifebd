@@ -526,7 +526,7 @@ class Stage2HardeningAndReliabilityTest extends TestCase
                     'venue_id' => $venue->id,
                     'bucket' => 'night',
                     'score' => 4,
-                    'badge' => 'verified_safe',
+                    'badge' => 'safe',
                     'report_count' => 15,
                 ]);
 
@@ -871,8 +871,15 @@ class Stage2HardeningAndReliabilityTest extends TestCase
             'password' => bcrypt('password'),
         ]);
 
-        // Create an SQLite trigger that simulates a fatal storage engine failure during insertion
-        DB::statement('CREATE TRIGGER fail_notif_insert BEFORE INSERT ON event_notifications BEGIN SELECT RAISE(FAIL, "Simulated disk storage failure"); END;');
+        // Create a DB-specific trigger that simulates a fatal storage engine failure during insertion
+        $driver = DB::getDriverName();
+        if ($driver === 'sqlite') {
+            DB::statement('CREATE TRIGGER fail_notif_insert BEFORE INSERT ON event_notifications BEGIN SELECT RAISE(FAIL, "Simulated disk storage failure"); END;');
+        } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
+            DB::statement("CREATE TRIGGER fail_notif_insert BEFORE INSERT ON event_notifications FOR EACH ROW BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Simulated disk storage failure'; END");
+        } else {
+            $this->markTestSkipped("Driver {$driver} does not have a failure trigger fixture configured.");
+        }
 
         try {
             $exitCode = Artisan::call('events:notify-upcoming');

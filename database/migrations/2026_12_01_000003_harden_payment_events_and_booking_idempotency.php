@@ -49,9 +49,15 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('payment_events', function (Blueprint $table) {
+        $driver = Schema::getConnection()->getDriverName();
+        $isMySqlFamily = in_array($driver, ['mysql', 'mariadb'], true);
+
+        Schema::table('payment_events', function (Blueprint $table) use ($isMySqlFamily) {
             if (Schema::hasIndex('payment_events', 'payment_events_provider_event_unique')) {
                 $table->dropUnique('payment_events_provider_event_unique');
+            }
+            if ($isMySqlFamily && ! Schema::hasIndex('payment_events', 'payment_events_event_booking_id_foreign')) {
+                $table->index('event_booking_id', 'payment_events_event_booking_id_foreign');
             }
             if (Schema::hasIndex('payment_events', 'payment_events_booking_type_idx')) {
                 $table->dropIndex('payment_events_booking_type_idx');
@@ -63,7 +69,10 @@ return new class extends Migration
             }
         });
 
-        Schema::table('event_bookings', function (Blueprint $table) {
+        Schema::table('event_bookings', function (Blueprint $table) use ($isMySqlFamily) {
+            if ($isMySqlFamily && ! Schema::hasIndex('event_bookings', 'event_bookings_user_id_foreign')) {
+                $table->index('user_id', 'event_bookings_user_id_foreign');
+            }
             if (Schema::hasIndex('event_bookings', 'event_bookings_user_idempotency_unique')) {
                 $table->dropUnique('event_bookings_user_idempotency_unique');
             }

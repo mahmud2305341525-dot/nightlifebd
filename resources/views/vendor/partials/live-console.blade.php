@@ -55,7 +55,11 @@
             <span class="font-semibold text-slate-500 dark:text-slate-400 me-1">{{ __('Quick Dhaka Spots:') }}</span>
             @foreach ($quickSpots as $chipLabel => $chipData)
                 <button type="button"
-                    onclick="jumpToDhakaSpot(@js($chipLabel), @js($chipData['preset']), {{ $chipData['lat'] }}, {{ $chipData['lng'] }})"
+                    data-quick-spot
+                    data-chip-label="{{ $chipLabel }}"
+                    data-preset="{{ $chipData['preset'] }}"
+                    data-lat="{{ $chipData['lat'] }}"
+                    data-lng="{{ $chipData['lng'] }}"
                     class="px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:border-amber-400 hover:text-amber-700 dark:hover:text-amber-300 font-semibold transition">
                     📍 {{ $chipLabel }}
                 </button>
@@ -65,7 +69,7 @@
         <div class="grid md:grid-cols-3 gap-4 text-xs">
             <div>
                 <label for="preset_area" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Dhaka Neighborhood Preset') }}</label>
-                <select id="preset_area" name="preset_area" onchange="applyDhakaPreset(this)"
+                <select id="preset_area" name="preset_area"
                         class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs">
                     <option value="">-- {{ __('Select neighborhood preset') }} --</option>
                     @foreach ($presets as $areaName => $coords)
@@ -87,7 +91,7 @@
             </div>
 
             <div class="flex items-end gap-2">
-                <button type="button" onclick="captureVendorGps()" class="w-full py-2 px-3 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900 transition">
+                <button type="button" id="capture-vendor-gps-btn" class="w-full py-2 px-3 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900 transition">
                     📍 {{ __('Use Browser GPS') }}
                 </button>
             </div>
@@ -148,14 +152,12 @@
             <div>
                 <label for="live_lat" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Latitude (Dhaka)') }}</label>
                 <input id="live_lat" type="number" step="0.000001" name="live_lat" value="{{ $initialLat }}"
-                       onchange="syncPinFromInputs()"
                        class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs">
             </div>
 
             <div>
                 <label for="live_lng" class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Longitude (Dhaka)') }}</label>
                 <input id="live_lng" type="number" step="0.000001" name="live_lng" value="{{ $initialLng }}"
-                       onchange="syncPinFromInputs()"
                        class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs">
             </div>
 
@@ -330,7 +332,9 @@
         });
 
         const marker = L.marker([initLat, initLng], { icon: stallIcon, draggable: true }).addTo(map);
-        marker.bindTooltip(@json($profile->stall_name), { direction: 'top', offset: [0, -14] });
+        const stallTooltipEl = document.createElement('span');
+        stallTooltipEl.textContent = @json($profile->stall_name);
+        marker.bindTooltip(stallTooltipEl, { direction: 'top', offset: [0, -14] });
         window._vendorPinMarker = marker;
 
         marker.on('dragend', () => {
@@ -351,18 +355,64 @@
                 iconAnchor: [12, 12],
             });
             const m = L.marker([c.lat, c.lng], { icon: musicIcon }).addTo(map);
-            const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-            m.bindPopup(
-                `<div style="font-size:12px;min-width:170px;">
-                    <div style="font-weight:700;color:#1e293b;">${esc(c.title)}</div>
-                    <div style="color:#475569;margin-top:2px;">${esc(c.area)} · ${esc(c.starts_at_label)}</div>
-                    <div style="color:#6d28d9;font-weight:600;margin-top:4px;">${c.total_slots > 0 ? esc(c.remaining_slots) + ' booth slots' : 'Crowd hotspot'}</div>
-                    <a href="${esc(c.events_url)}" style="display:inline-block;margin-top:6px;color:#d97706;font-weight:700;">Apply for Booth →</a>
-                </div>`
-            );
+            const popup = document.createElement('div');
+            popup.style.fontSize = '12px';
+            popup.style.minWidth = '170px';
+
+            const tEl = document.createElement('div');
+            tEl.style.fontWeight = '700';
+            tEl.style.color = '#1e293b';
+            tEl.textContent = String(c.title || '');
+            popup.appendChild(tEl);
+
+            const areaEl = document.createElement('div');
+            areaEl.style.color = '#475569';
+            areaEl.style.marginTop = '2px';
+            areaEl.textContent = String(c.area || '') + ' · ' + String(c.starts_at_label || '');
+            popup.appendChild(areaEl);
+
+            const slotEl = document.createElement('div');
+            slotEl.style.color = '#6d28d9';
+            slotEl.style.fontWeight = '600';
+            slotEl.style.marginTop = '4px';
+            slotEl.textContent = Number(c.total_slots) > 0 ? String(c.remaining_slots) + ' booth slots' : 'Crowd hotspot';
+            popup.appendChild(slotEl);
+
+            const safeEventUrl = NL.safeUrl(c.events_url, true);
+            if (safeEventUrl) {
+                const a = document.createElement('a');
+                a.href = safeEventUrl;
+                a.style.display = 'inline-block';
+                a.style.marginTop = '6px';
+                a.style.color = '#d97706';
+                a.style.fontWeight = '700';
+                a.textContent = 'Apply for Booth →';
+                popup.appendChild(a);
+            }
+
+            m.bindPopup(popup);
         });
     });
     @endif
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('[data-quick-spot]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                jumpToDhakaSpot(
+                    btn.dataset.chipLabel || '',
+                    btn.dataset.preset || '',
+                    parseFloat(btn.dataset.lat),
+                    parseFloat(btn.dataset.lng)
+                );
+            });
+        });
+        document.getElementById('preset_area')?.addEventListener('change', function () {
+            applyDhakaPreset(this);
+        });
+        document.getElementById('capture-vendor-gps-btn')?.addEventListener('click', captureVendorGps);
+        document.getElementById('live_lat')?.addEventListener('change', syncPinFromInputs);
+        document.getElementById('live_lng')?.addEventListener('change', syncPinFromInputs);
+    });
 </script>
 @endpush
 @endonce

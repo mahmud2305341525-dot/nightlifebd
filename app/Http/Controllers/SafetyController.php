@@ -84,7 +84,11 @@ class SafetyController extends Controller
         $user = $request->user();
         $contacts = $user ? ($user->loadMissing('emergencyContacts')->emergencyContacts) : collect();
 
-        return view('sos.index', compact('contacts'));
+        return response()
+            ->view('sos.index', compact('contacts'))
+            ->header('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0')
+            ->header('Pragma', 'no-cache')
+            ->header('Expires', '0');
     }
 
     public function emergencyData(Request $request)
@@ -113,6 +117,7 @@ class SafetyController extends Controller
         $havens = $havens->take((int) ($data['limit'] ?? 50))->values();
 
         return response()->json([
+            'user_id' => $u->id,
             'user' => $u->name,
             'contacts' => $u->emergencyContacts->map->only(['name', 'phone', 'relation'])->values(),
             'havens' => $havens,

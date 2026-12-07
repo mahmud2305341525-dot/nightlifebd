@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\LogRedactor;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -49,11 +50,15 @@ class GeminiService
                     Log::warning('Gemini generateContent failed', [
                         'model' => $model,
                         'status' => $res->status(),
-                        'error' => $res->json('error.message') ?? $res->body(),
+                        'error' => $this->sanitizeLogError($res->json('error.message') ?? $res->body()),
                     ]);
                 }
             } catch (\Throwable $e) {
-                Log::warning('Gemini error: '.$e->getMessage(), ['model' => $model]);
+                Log::warning('Gemini generateContent exception', [
+                    'model' => $model,
+                    'exception' => class_basename($e),
+                    'error' => $this->sanitizeLogError($e->getMessage()),
+                ]);
             }
         }
 
@@ -82,7 +87,7 @@ class GeminiService
                 Log::warning('Gemini vision failed', [
                     'model' => config('services.gemini.model'),
                     'status' => $res->status(),
-                    'error' => $res->json('error.message') ?? $res->body(),
+                    'error' => $this->sanitizeLogError($res->json('error.message') ?? $res->body()),
                 ]);
             }
 
@@ -90,7 +95,11 @@ class GeminiService
                 ? $this->decode($res->json('candidates.0.content.parts.0.text'))
                 : null;
         } catch (\Throwable $e) {
-            Log::warning('Gemini vision error: '.$e->getMessage());
+            Log::warning('Gemini vision exception', [
+                'model' => config('services.gemini.model'),
+                'exception' => class_basename($e),
+                'error' => $this->sanitizeLogError($e->getMessage()),
+            ]);
 
             return null;
         }
@@ -113,17 +122,26 @@ class GeminiService
                 Log::warning('Gemini embed failed', [
                     'model' => config('services.gemini.embed_model'),
                     'status' => $res->status(),
-                    'error' => $res->json('error.message') ?? $res->body(),
+                    'error' => $this->sanitizeLogError($res->json('error.message') ?? $res->body()),
                 ]);
             }
             $values = $res->successful() ? $res->json('embedding.values') : null;
 
             return is_array($values) && count($values) > 0 ? array_map('floatval', $values) : null;
         } catch (\Throwable $e) {
-            Log::warning('Gemini embed error: '.$e->getMessage());
+            Log::warning('Gemini embed exception', [
+                'model' => config('services.gemini.embed_model'),
+                'exception' => class_basename($e),
+                'error' => $this->sanitizeLogError($e->getMessage()),
+            ]);
 
             return null;
         }
+    }
+
+    private function sanitizeLogError(mixed $message): string
+    {
+        return LogRedactor::sanitize($message);
     }
 
     public function decode(?string $text): ?array

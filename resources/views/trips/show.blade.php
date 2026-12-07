@@ -40,7 +40,7 @@
             };
             async function send(p) {
                 const r = await NL.post('{{ route('trips.ping', $trip->token) }}', { lat: p.lat, lng: p.lng });
-                state.textContent = r.ok ? '{{ __('Location shared') }}: ' + new Date().toLocaleTimeString() : (r.status === 410 ? @json(__('Trip expired')) : @json(__('Could not send location')));
+                state.textContent = r.ok ? @json(__('Location shared')) + ': ' + new Date().toLocaleTimeString() : (r.status === 410 ? @json(__('Trip expired')) : @json(__('Could not send location')));
                 if (r.status === 410) clearInterval(iv);
                 if (!me) me = L.circleMarker([p.lat, p.lng], { radius: 9, color: '#2563eb', fillOpacity: .9 }).addTo(map); else me.setLatLng([p.lat, p.lng]);
                 map.setView([p.lat, p.lng], 16);
