@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\InternalScheduleController;
 use App\Http\Middleware\EnsureApprovedPartner;
 use App\Http\Middleware\EnsureApprovedVendor;
 use App\Http\Middleware\EnsureDemoMode;
@@ -26,6 +27,7 @@ use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
@@ -36,6 +38,10 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: function (): void {
+            // Keep scheduler pings outside web middleware (sessions, cookies, and CSRF).
+            Route::get('/internal/schedule/run', InternalScheduleController::class);
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->validateCsrfTokens(except: [

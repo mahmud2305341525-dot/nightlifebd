@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'default' => env('FILESYSTEM_DISK', 'local'),
+    'default' => env('FILESYSTEM_DISK', env('NIGHTLIFE_STORAGE', 'local')),
 
     /*
     |--------------------------------------------------------------------------
@@ -38,7 +38,7 @@ return [
             'report' => false,
         ],
 
-        'report_photos' => env('REPORT_PHOTOS_DRIVER', 'local') === 's3'
+        'report_photos' => env('REPORT_PHOTOS_DRIVER', env('NIGHTLIFE_STORAGE', 'local')) === 's3'
             ? [
                 'driver' => 's3',
                 'key' => env('PRIVATE_S3_KEY', env('AWS_ACCESS_KEY_ID')),
@@ -73,7 +73,7 @@ return [
             'report' => false,
         ],
 
-        'private_uploads' => env('PRIVATE_STORAGE_DRIVER', 'local') === 's3'
+        'private_uploads' => env('PRIVATE_STORAGE_DRIVER', env('NIGHTLIFE_STORAGE', 'local')) === 's3'
             ? [
                 'driver' => 's3',
                 'key' => env('PRIVATE_S3_KEY', env('AWS_ACCESS_KEY_ID')),
@@ -94,7 +94,7 @@ return [
                 'report' => false,
             ],
 
-        'vendor_qr' => env('VENDOR_QR_DRIVER', 'local') === 's3'
+        'vendor_qr' => env('VENDOR_QR_DRIVER', env('NIGHTLIFE_STORAGE', 'local')) === 's3'
             ? [
                 'driver' => 's3',
                 'key' => env('PRIVATE_S3_KEY', env('AWS_ACCESS_KEY_ID')),
@@ -115,14 +115,27 @@ return [
                 'report' => false,
             ],
 
-        'public' => [
-            'driver' => 'local',
-            'root' => storage_path('app/public'),
-            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
-            'visibility' => 'public',
-            'throw' => false,
-            'report' => false,
-        ],
+        'public' => env('PUBLIC_STORAGE_DRIVER', env('NIGHTLIFE_STORAGE', 'local')) === 's3'
+            ? [
+                'driver' => 's3',
+                'key' => env('AWS_ACCESS_KEY_ID'),
+                'secret' => env('AWS_SECRET_ACCESS_KEY'),
+                'region' => env('AWS_DEFAULT_REGION'),
+                'bucket' => env('AWS_BUCKET'),
+                'url' => env('AWS_PUBLIC_URL', env('AWS_URL')),
+                'endpoint' => env('AWS_ENDPOINT'),
+                'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+                'throw' => false,
+                'report' => false,
+            ]
+            : [
+                'driver' => 'local',
+                'root' => storage_path('app/public'),
+                'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
+                'visibility' => 'public',
+                'throw' => false,
+                'report' => false,
+            ],
 
         's3' => [
             'driver' => 's3',
@@ -130,7 +143,7 @@ return [
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
             'region' => env('AWS_DEFAULT_REGION'),
             'bucket' => env('AWS_BUCKET'),
-            'url' => env('AWS_URL'),
+            'url' => env('AWS_PUBLIC_URL', env('AWS_URL')),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             'throw' => false,
