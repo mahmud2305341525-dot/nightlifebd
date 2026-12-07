@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Event;
+use App\Support\PortableQuery;
 use App\Support\PublicCatalogCache;
 use App\Support\TimeBucket;
 use Illuminate\Http\Request;
@@ -26,11 +27,12 @@ class EventController extends Controller
             $query->where('area', $area);
         }
 
-        if ($search = $request->input('q')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%")
-                    ->orWhere('address', 'like', "%{$search}%");
+        if (filled($search = $request->input('q'))) {
+            $term = trim((string) $search);
+            $query->where(function ($q) use ($term) {
+                PortableQuery::whereContains($q, 'title', $term);
+                PortableQuery::orWhereContains($q, 'description', $term);
+                PortableQuery::orWhereContains($q, 'address', $term);
             });
         }
 

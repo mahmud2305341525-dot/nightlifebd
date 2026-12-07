@@ -57,5 +57,19 @@
                 {{ __('Log Out') }}
             </button>
         </form>
+
+        <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+            <form method="POST" action="{{ route('vendor.privacy.export.confirmed') }}" class="flex flex-wrap items-center gap-2">
+                @csrf
+                <input type="password" name="current_password" placeholder="{{ __('Current password to export') }}" required class="flex-1 min-w-[180px] rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-xs">
+                <button type="submit" class="px-3 py-2 rounded-xl bg-slate-800 text-white font-semibold text-xs">{{ __('Download My Data (JSON)') }}</button>
+            </form>
+            <form method="POST" action="{{ route('vendor.privacy.destroy') }}" class="flex flex-wrap items-center gap-2" onsubmit="return confirm(@json(__('Are you sure you want to delete your vendor account?')))">
+                @csrf
+                @method('DELETE')
+                <input type="password" name="password" placeholder="{{ __('Password to delete account') }}" required class="flex-1 min-w-[180px] rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 text-xs">
+                <button type="submit" class="px-3 py-2 rounded-xl bg-rose-600 text-white font-semibold text-xs">{{ __('Delete Account') }}</button>
+            </form>
+        </div>
     </div>
 @endcomponent

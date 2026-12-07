@@ -27,9 +27,17 @@ return new class extends Migration
                 ->restrictOnDelete();
         });
 
-        // 3. Add CHECK constraints for drivers that support them (e.g. MySQL, PostgreSQL)
-        $driver = Schema::getConnection()->getDriverName();
-        if ($driver === 'mysql') {
+        // 3. Add CHECK constraints for drivers that support them (MySQL 8+, MariaDB, PostgreSQL)
+        $connection = Schema::getConnection();
+        $driver = $connection->getDriverName();
+        $isMariaDb = $driver === 'mariadb' || ($driver === 'mysql' && str_contains(strtolower((string) $connection->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION)), 'mariadb'));
+
+        if (in_array($driver, ['mysql', 'mariadb', 'pgsql'], true)) {
+            $this->dropCheckConstraint($driver, $isMariaDb, 'reports', 'chk_reports_severity');
+            $this->dropCheckConstraint($driver, $isMariaDb, 'reports', 'chk_reports_rating');
+            $this->dropCheckConstraint($driver, $isMariaDb, 'venues', 'chk_venues_lighting');
+            $this->dropCheckConstraint($driver, $isMariaDb, 'venues', 'chk_venues_price_tier');
+
             DB::statement('ALTER TABLE reports ADD CONSTRAINT chk_reports_severity CHECK (severity IS NULL OR (severity >= 1 AND severity <= 5))');
             DB::statement('ALTER TABLE reports ADD CONSTRAINT chk_reports_rating CHECK (rating IS NULL OR (rating >= 1 AND rating <= 5))');
             DB::statement('ALTER TABLE venues ADD CONSTRAINT chk_venues_lighting CHECK (lighting >= 1 AND lighting <= 5)');
@@ -39,29 +47,43 @@ return new class extends Migration
 
     public function down(): void
     {
-        $driver = Schema::getConnection()->getDriverName();
-        if ($driver === 'mysql') {
-            try {
-                DB::statement('ALTER TABLE reports DROP CHECK chk_reports_severity');
-            } catch (Throwable) {
-            }
-            try {
-                DB::statement('ALTER TABLE reports DROP CHECK chk_reports_rating');
-            } catch (Throwable) {
-            }
-            try {
-                DB::statement('ALTER TABLE venues DROP CHECK chk_venues_lighting');
-            } catch (Throwable) {
-            }
-            try {
-                DB::statement('ALTER TABLE venues DROP CHECK chk_venues_price_tier');
-            } catch (Throwable) {
-            }
+        $connection = Schema::getConnection();
+        $driver = $connection->getDriverName();
+        $isMariaDb = $driver === 'mariadb' || ($driver === 'mysql' && str_contains(strtolower((string) $connection->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION)), 'mariadb'));
+
+        if (in_array($driver, ['mysql', 'mariadb', 'pgsql'], true)) {
+            $this->dropCheckConstraint($driver, $isMariaDb, 'reports', 'chk_reports_severity');
+            $this->dropCheckConstraint($driver, $isMariaDb, 'reports', 'chk_reports_rating');
+            $this->dropCheckConstraint($driver, $isMariaDb, 'venues', 'chk_venues_lighting');
+            $this->dropCheckConstraint($driver, $isMariaDb, 'venues', 'chk_venues_price_tier');
         }
 
         Schema::table('reports', function (Blueprint $table) {
-            $table->dropForeign(['duplicate_of']);
-            $table->dropSoftDeletes();
+            if (Schema::hasColumn('reports', 'duplicate_of')) {
+                $table->dropForeign(['duplicate_of']);
+            }
+            if (Schema::hasColumn('reports', 'deleted_at')) {
+                $table->dropSoftDeletes();
+            }
         });
+    }
+
+    private function dropCheckConstraint(string $driver, bool $isMariaDb, string $table, string $constraint): void
+    {
+        if ($driver === 'pgsql' || $isMariaDb) {
+            DB::statement("ALTER TABLE {$table} DROP CONSTRAINT IF EXISTS {$constraint}");
+
+            return;
+        }
+
+        if ($driver === 'mysql') {
+            $exists = DB::selectOne(
+                'SELECT COUNT(*) AS cnt FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ? AND CONSTRAINT_TYPE = ?',
+                [$table, $constraint, 'CHECK']
+            );
+            if ((int) ($exists->cnt ?? 0) > 0) {
+                DB::statement("ALTER TABLE {$table} DROP CHECK {$constraint}");
+            }
+        }
     }
 };

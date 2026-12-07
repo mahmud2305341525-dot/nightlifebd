@@ -15,6 +15,7 @@ use App\Models\VenueFavorite;
 use App\Services\AlertService;
 use App\Services\IncidentPhotoService;
 use App\Services\SafetyScoreService;
+use App\Support\PortableQuery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -97,7 +98,8 @@ class DemoSimulatorController extends Controller
         $user = $this->authorizeDemoStaff();
 
         // Target a Dhanmondi venue or first approved venue
-        $venue = Venue::approved()->where('area', 'like', '%Dhanmondi%')->first() ?? Venue::approved()->first();
+        $venue = PortableQuery::whereContains(Venue::approved(), 'area', 'Dhanmondi')->first()
+            ?? Venue::approved()->first();
 
         $lat = $venue ? $venue->lat + 0.0004 : 23.7465;
         $lng = $venue ? $venue->lng + 0.0003 : 90.3760;

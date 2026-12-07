@@ -435,6 +435,17 @@
                 };
                 safeHavens.forEach(h => {
                     const meta = metaMap[h.type] || { emoji: '🛡️', cls: '' };
+                    const havenPopup = document.createElement('div');
+                    havenPopup.className = 'text-xs space-y-0.5';
+                    const havenTitle = document.createElement('div');
+                    havenTitle.className = 'font-bold text-white';
+                    havenTitle.textContent = `${meta.emoji} ${String(h.name || '')}`;
+                    const havenSub = document.createElement('div');
+                    havenSub.className = 'text-emerald-300';
+                    havenSub.textContent = String(h.address || h.type || '');
+                    havenPopup.appendChild(havenTitle);
+                    havenPopup.appendChild(havenSub);
+
                     const mkr = L.marker([h.lat, h.lng], {
                         icon: L.divIcon({
                             className: '',
@@ -443,7 +454,7 @@
                             iconAnchor: [12, 12],
                             popupAnchor: [0, -12],
                         }),
-                    }).bindPopup(`<div class="text-xs space-y-0.5"><div class="font-bold text-white">${meta.emoji} ${NL.esc(h.name)}</div><div class="text-emerald-300">${NL.esc(h.address || h.type)}</div></div>`).addTo(havenLayer);
+                    }).bindPopup(havenPopup).addTo(havenLayer);
                     markerLookup[`haven-${h.id}`] = mkr;
                 });
             }
@@ -454,21 +465,57 @@
             if (!showVendors || !liveVendors.length) return;
             liveVendors.forEach(v => {
                 const routeUrl = `{{ route('route.index') }}?dest_lat=${encodeURIComponent(v.lat)}&dest_lng=${encodeURIComponent(v.lng)}&dest_name=${encodeURIComponent(v.stall_name)}`;
-                const popupHtml = `<div style="min-width:200px;font-size:12px;">
-                    <div style="font-weight:700;color:#fbbf24;margin-bottom:2px;">🛒 ${NL.esc(v.stall_name)}</div>
-                    <div style="color:#cbd5e1;margin-bottom:4px;">${NL.esc(v.type_label || '')}${v.area_label ? ' · ' + NL.esc(v.area_label) : ''}</div>
-                    <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">
-                        ${v.live_until_human ? @json(__('Open until')) + ' ' + NL.esc(v.live_until_human) : ''}
-                        ${v.crowd_level ? ' · ' + NL.esc(v.crowd_level) : ''}
-                    </div>
-                    <div style="display:flex;gap:10px;">
-                        <a href="${NL.esc(v.url)}" style="color:#fbbf24;font-weight:700;text-decoration:underline;">${@json(__('Menu & Deals'))}</a>
-                        <a href="${NL.esc(routeUrl)}" style="color:#818cf8;font-weight:700;text-decoration:underline;">${@json(__('Safe Route'))}</a>
-                    </div>
-                </div>`;
+                const safeVendorUrl = NL.safeUrl(v.url, true);
+
+                const popup = document.createElement('div');
+                popup.style.minWidth = '200px';
+                popup.style.fontSize = '12px';
+
+                const titleEl = document.createElement('div');
+                titleEl.style.fontWeight = '700';
+                titleEl.style.color = '#fbbf24';
+                titleEl.style.marginBottom = '2px';
+                titleEl.textContent = '🛒 ' + String(v.stall_name || '');
+                popup.appendChild(titleEl);
+
+                const typeEl = document.createElement('div');
+                typeEl.style.color = '#cbd5e1';
+                typeEl.style.marginBottom = '4px';
+                typeEl.textContent = String(v.type_label || '') + (v.area_label ? ' · ' + String(v.area_label) : '');
+                popup.appendChild(typeEl);
+
+                const metaEl = document.createElement('div');
+                metaEl.style.fontSize = '11px';
+                metaEl.style.color = '#94a3b8';
+                metaEl.style.marginBottom = '6px';
+                metaEl.textContent = (v.live_until_human ? @json(__('Open until')) + ' ' + String(v.live_until_human) : '')
+                    + (v.crowd_level ? ' · ' + String(v.crowd_level) : '');
+                popup.appendChild(metaEl);
+
+                const actionsEl = document.createElement('div');
+                actionsEl.style.display = 'flex';
+                actionsEl.style.gap = '10px';
+                if (safeVendorUrl) {
+                    const menuLink = document.createElement('a');
+                    menuLink.href = safeVendorUrl;
+                    menuLink.style.color = '#fbbf24';
+                    menuLink.style.fontWeight = '700';
+                    menuLink.style.textDecoration = 'underline';
+                    menuLink.textContent = @json(__('Menu & Deals'));
+                    actionsEl.appendChild(menuLink);
+                }
+                const safeRouteLink = document.createElement('a');
+                safeRouteLink.href = routeUrl;
+                safeRouteLink.style.color = '#818cf8';
+                safeRouteLink.style.fontWeight = '700';
+                safeRouteLink.style.textDecoration = 'underline';
+                safeRouteLink.textContent = @json(__('Safe Route'));
+                actionsEl.appendChild(safeRouteLink);
+                popup.appendChild(actionsEl);
+
                 const mkr = L.circleMarker([v.lat, v.lng], {
                     radius: 8, color: '#d97706', fillColor: '#f59e0b', fillOpacity: 0.92, weight: 2,
-                }).bindPopup(popupHtml).addTo(vendorLayer);
+                }).bindPopup(popup).addTo(vendorLayer);
                 markerLookup[`vendor-${v.id}`] = mkr;
             });
         }
@@ -477,19 +524,61 @@
             newsLayer.clearLayers();
             if (!showNews || !newsAdvisories.length) return;
             newsAdvisories.forEach(item => {
-                const safeHref = (typeof item.source_url === 'string' && /^https?:\/\//i.test(item.source_url)) ? item.source_url : '#';
-                const popupHtml = `<div style="min-width:210px;font-size:12px;">
-                    <div style="font-weight:700;color:#38bdf8;margin-bottom:2px;">📰 ${NL.esc(item.category_label || 'Advisory')}${item.area_name ? ' · ' + NL.esc(item.area_name) : ''}</div>
-                    <div style="font-weight:600;margin-bottom:4px;color:#f1f5f9;">${NL.esc(item.title)}</div>
-                    ${item.summary ? `<div style="color:#cbd5e1;margin-bottom:4px;">${NL.esc(item.summary)}</div>` : ''}
-                    <div style="font-size:11px;color:#94a3b8;display:flex;justify-content:space-between;gap:8px;">
-                        <span>${NL.esc(item.source_name || '')}${item.published_human ? ' · ' + NL.esc(item.published_human) : ''}</span>
-                        <a href="${NL.esc(safeHref)}" target="_blank" rel="noopener noreferrer" style="color:#818cf8;font-weight:600;text-decoration:underline;">${@json(__('Source'))} ↗</a>
-                    </div>
-                </div>`;
+                const safeHref = NL.safeUrl(item.source_url, false);
+
+                const popup = document.createElement('div');
+                popup.style.minWidth = '210px';
+                popup.style.fontSize = '12px';
+
+                const catEl = document.createElement('div');
+                catEl.style.fontWeight = '700';
+                catEl.style.color = '#38bdf8';
+                catEl.style.marginBottom = '2px';
+                catEl.textContent = '📰 ' + String(item.category_label || 'Advisory') + (item.area_name ? ' · ' + String(item.area_name) : '');
+                popup.appendChild(catEl);
+
+                const titleEl = document.createElement('div');
+                titleEl.style.fontWeight = '600';
+                titleEl.style.marginBottom = '4px';
+                titleEl.style.color = '#f1f5f9';
+                titleEl.textContent = String(item.title || '');
+                popup.appendChild(titleEl);
+
+                if (item.summary) {
+                    const sumEl = document.createElement('div');
+                    sumEl.style.color = '#cbd5e1';
+                    sumEl.style.marginBottom = '4px';
+                    sumEl.textContent = String(item.summary);
+                    popup.appendChild(sumEl);
+                }
+
+                const footEl = document.createElement('div');
+                footEl.style.fontSize = '11px';
+                footEl.style.color = '#94a3b8';
+                footEl.style.display = 'flex';
+                footEl.style.justifyContent = 'space-between';
+                footEl.style.gap = '8px';
+
+                const srcSpan = document.createElement('span');
+                srcSpan.textContent = String(item.source_name || '') + (item.published_human ? ' · ' + String(item.published_human) : '');
+                footEl.appendChild(srcSpan);
+
+                if (safeHref) {
+                    const srcLink = document.createElement('a');
+                    srcLink.href = safeHref;
+                    srcLink.target = '_blank';
+                    srcLink.rel = 'noopener noreferrer';
+                    srcLink.style.color = '#818cf8';
+                    srcLink.style.fontWeight = '600';
+                    srcLink.style.textDecoration = 'underline';
+                    srcLink.textContent = @json(__('Source')) + ' ↗';
+                    footEl.appendChild(srcLink);
+                }
+                popup.appendChild(footEl);
+
                 const mkr = L.circleMarker([item.lat, item.lng], {
                     radius: 8, color: '#0284c7', fillColor: '#38bdf8', fillOpacity: 0.9, weight: 2,
-                }).bindPopup(popupHtml).addTo(newsLayer);
+                }).bindPopup(popup).addTo(newsLayer);
                 markerLookup[`news-${item.id}`] = mkr;
             });
         }
@@ -498,9 +587,12 @@
             darkMarkerLayer.clearLayers();
             if (!showDarkSpots || !spots.length) return;
             spots.forEach((d, i) => {
+                const darkPopup = document.createElement('div');
+                darkPopup.className = 'text-xs font-semibold text-amber-300';
+                darkPopup.textContent = '🌑 ' + String(@json(__('Dark spot')));
                 const mkr = L.circleMarker([d.lat, d.lng], {
                     radius: 5, color: '#b45309', fillColor: '#fbbf24', fillOpacity: 0.85, weight: 1.5,
-                }).bindPopup(`<div class="text-xs font-semibold text-amber-300">🌑 ${NL.esc(@json(__('Dark spot')))}</div>`).addTo(darkMarkerLayer);
+                }).bindPopup(darkPopup).addTo(darkMarkerLayer);
                 markerLookup[`dark-${i}`] = mkr;
             });
         }
@@ -629,7 +721,10 @@
                     if (existing && typeof existing.openPopup === 'function') {
                         existing.openPopup();
                     } else {
-                        L.popup().setLatLng([it.lat, it.lng]).setContent(`<div class="text-xs font-semibold text-slate-100">${NL.esc(it.title)}</div>`).openOn(map);
+                        const feedPopup = document.createElement('div');
+                        feedPopup.className = 'text-xs font-semibold text-slate-100';
+                        feedPopup.textContent = String(it.title || '');
+                        L.popup().setLatLng([it.lat, it.lng]).setContent(feedPopup).openOn(map);
                     }
                     if (window.innerWidth < 1024) setMobileDrawer(false);
                 });
@@ -773,7 +868,10 @@
                     btn.addEventListener('click', () => {
                         const la = parseFloat(btn.dataset.lLat), ln = parseFloat(btn.dataset.lLng);
                         map.flyTo([la, ln], 16, { duration: 0.6 });
-                        L.popup().setLatLng([la, ln]).setContent(`<div class="text-xs font-bold text-white">${NL.esc(btn.dataset.lName)}</div>`).openOn(map);
+                        const lifelinePopup = document.createElement('div');
+                        lifelinePopup.className = 'text-xs font-bold text-white';
+                        lifelinePopup.textContent = String(btn.dataset.lName || '');
+                        L.popup().setLatLng([la, ln]).setContent(lifelinePopup).openOn(map);
                     });
                 });
 

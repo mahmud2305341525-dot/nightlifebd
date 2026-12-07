@@ -87,25 +87,59 @@
                     return;
                 }
                 vendors.forEach(v => {
+                    const vendorPopup = document.createElement('div');
+                    const vpStrong = document.createElement('strong');
+                    vpStrong.textContent = '🛒 ' + String(v.stall_name || '');
+                    vendorPopup.appendChild(vpStrong);
+                    vendorPopup.appendChild(document.createElement('br'));
+                    vendorPopup.appendChild(document.createTextNode(String(v.type_label || '') + ' · ' + (Number(v.distance_m) / 1000).toFixed(1) + ' km'));
+
                     L.circleMarker([v.lat, v.lng], {
                         radius: 7,
                         color: '#d97706',
                         fillColor: '#f59e0b',
                         fillOpacity: 0.9,
                         weight: 2,
-                    }).addTo(vendorLayer).bindPopup(`<strong>🛒 ${NL.esc(v.stall_name)}</strong><br>${NL.esc(v.type_label)} · ${(v.distance_m / 1000).toFixed(1)} km`);
+                    }).addTo(vendorLayer).bindPopup(vendorPopup);
 
                     const li = document.createElement('li');
                     li.className = 'p-3 flex justify-between items-center gap-2 text-xs';
-                    li.innerHTML = `
-                        <div class="min-w-0">
-                            <a href="${NL.esc(v.url)}" class="font-bold text-amber-700 dark:text-amber-400 hover:underline truncate block">🛒 ${NL.esc(v.stall_name)}</a>
-                            <div class="text-slate-500">${NL.esc(v.type_label)} · ${NL.esc(v.area_label || '')}</div>
-                        </div>
-                        <div class="text-right shrink-0">
-                            <div class="font-bold">${(v.distance_m / 1000).toFixed(1)} km</div>
-                            ${v.live_until ? `<div class="text-slate-400">${@json(__('Until'))} ${NL.esc(v.live_until)}</div>` : ''}
-                        </div>`;
+
+                    const left = document.createElement('div');
+                    left.className = 'min-w-0';
+                    const safeVendorUrl = NL.safeUrl(v.url, true);
+                    if (safeVendorUrl) {
+                        const a = document.createElement('a');
+                        a.href = safeVendorUrl;
+                        a.className = 'font-bold text-amber-700 dark:text-amber-400 hover:underline truncate block';
+                        a.textContent = '🛒 ' + String(v.stall_name || '');
+                        left.appendChild(a);
+                    } else {
+                        const span = document.createElement('span');
+                        span.className = 'font-bold text-amber-700 dark:text-amber-400 truncate block';
+                        span.textContent = '🛒 ' + String(v.stall_name || '');
+                        left.appendChild(span);
+                    }
+                    const meta = document.createElement('div');
+                    meta.className = 'text-slate-500';
+                    meta.textContent = String(v.type_label || '') + ' · ' + String(v.area_label || '');
+                    left.appendChild(meta);
+
+                    const right = document.createElement('div');
+                    right.className = 'text-right shrink-0';
+                    const dist = document.createElement('div');
+                    dist.className = 'font-bold';
+                    dist.textContent = (Number(v.distance_m) / 1000).toFixed(1) + ' km';
+                    right.appendChild(dist);
+                    if (v.live_until) {
+                        const until = document.createElement('div');
+                        until.className = 'text-slate-400';
+                        until.textContent = @json(__('Until')) + ' ' + String(v.live_until);
+                        right.appendChild(until);
+                    }
+
+                    li.appendChild(left);
+                    li.appendChild(right);
                     list.appendChild(li);
                 });
             }
@@ -130,34 +164,82 @@
 
                 // Render markers + list
                 items.slice(0, 10).forEach(h => {
+                    const popup = document.createElement('div');
+                    const pStrong = document.createElement('strong');
+                    pStrong.textContent = String(h.name || '');
+                    popup.appendChild(pStrong);
+                    popup.appendChild(document.createElement('br'));
+                    popup.appendChild(document.createTextNode(String(h.type || '') + (h.phone ? ' · ' + String(h.phone) : '')));
+                    popup.appendChild(document.createElement('br'));
+                    popup.appendChild(document.createTextNode((Number(h.distance_m) / 1000).toFixed(1) + ' km · ~' + Math.round(Number(h.eta_min) || 1) + ' min'));
+
                     L.marker([h.lat, h.lng], { icon: makeIcon(h.type) }).addTo(layer)
-                        .bindPopup(`<strong>${NL.esc(h.name)}</strong><br>${NL.esc(h.type)}${h.phone ? ' · ' + NL.esc(h.phone) : ''}<br>${(h.distance_m/1000).toFixed(1)} km · ~${h.eta_min} min`);
+                        .bindPopup(popup);
 
                     const li = document.createElement('li');
                     li.className = 'p-3 flex justify-between gap-2 hover:bg-slate-50 transition';
                     const color = typeColor[h.type] || '#64748b';
-                    li.innerHTML = `
-                        <div class="flex gap-3 items-start min-w-0">
-                            <span class="text-xl flex-shrink-0">${typeEmoji[h.type] || '📍'}</span>
-                            <div class="min-w-0">
-                                <div class="font-semibold truncate" style="color:${color}">${NL.esc(h.name)}</div>
-                                <div class="text-xs text-slate-500">${NL.esc(h.type)}${h.phone ? ' · <a href="tel:' + NL.esc(h.phone) + '" class="text-indigo-600 underline">' + NL.esc(h.phone) + '</a>' : ''}</div>
-                            </div>
-                        </div>
-                        <div class="text-right text-xs flex-shrink-0 space-y-1">
-                            <div class="font-bold">${(h.distance_m/1000).toFixed(1)} km</div>
-                            <div class="text-slate-500">~${h.eta_min} min</div>
-                            <a class="route-link inline-block text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-semibold hover:bg-indigo-100 transition"
-                                href="{{ route('route.index') }}">{{ __('View route') }}</a>
-                        </div>`;
+
+                    const leftWrap = document.createElement('div');
+                    leftWrap.className = 'flex gap-3 items-start min-w-0';
+                    const emojiSpan = document.createElement('span');
+                    emojiSpan.className = 'text-xl flex-shrink-0';
+                    emojiSpan.textContent = typeEmoji[h.type] || '📍';
+                    leftWrap.appendChild(emojiSpan);
+
+                    const infoWrap = document.createElement('div');
+                    infoWrap.className = 'min-w-0';
+                    const nameEl = document.createElement('div');
+                    nameEl.className = 'font-semibold truncate';
+                    nameEl.style.color = color;
+                    nameEl.textContent = String(h.name || '');
+                    infoWrap.appendChild(nameEl);
+
+                    const metaEl = document.createElement('div');
+                    metaEl.className = 'text-xs text-slate-500';
+                    metaEl.appendChild(document.createTextNode(String(h.type || '')));
+                    if (h.phone) {
+                        const cleanTel = String(h.phone).replace(/[^0-9+]/g, '');
+                        metaEl.appendChild(document.createTextNode(' · '));
+                        if (cleanTel) {
+                            const telLink = document.createElement('a');
+                            telLink.href = 'tel:' + cleanTel;
+                            telLink.className = 'text-indigo-600 underline';
+                            telLink.textContent = String(h.phone);
+                            metaEl.appendChild(telLink);
+                        } else {
+                            metaEl.appendChild(document.createTextNode(String(h.phone)));
+                        }
+                    }
+                    infoWrap.appendChild(metaEl);
+                    leftWrap.appendChild(infoWrap);
+
+                    const rightWrap = document.createElement('div');
+                    rightWrap.className = 'text-right text-xs flex-shrink-0 space-y-1';
+                    const distDiv = document.createElement('div');
+                    distDiv.className = 'font-bold';
+                    distDiv.textContent = (Number(h.distance_m) / 1000).toFixed(1) + ' km';
+                    rightWrap.appendChild(distDiv);
+                    const etaDiv = document.createElement('div');
+                    etaDiv.className = 'text-slate-500';
+                    etaDiv.textContent = '~' + Math.round(Number(h.eta_min) || 1) + ' min';
+                    rightWrap.appendChild(etaDiv);
+
                     const routeParams = new URLSearchParams({
                         from_lat: String(me.lat),
                         from_lng: String(me.lng),
                         to_lat: String(h.lat),
                         to_lng: String(h.lng),
-                        venue_name: h.name,
+                        venue_name: String(h.name || ''),
                     });
-                    li.querySelector('.route-link').href = `{{ route('route.index') }}?${routeParams.toString()}`;
+                    const routeLink = document.createElement('a');
+                    routeLink.className = 'route-link inline-block text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-semibold hover:bg-indigo-100 transition';
+                    routeLink.href = `{{ route('route.index') }}?${routeParams.toString()}`;
+                    routeLink.textContent = @json(__('View route'));
+                    rightWrap.appendChild(routeLink);
+
+                    li.appendChild(leftWrap);
+                    li.appendChild(rightWrap);
                     list.appendChild(li);
                 });
             }

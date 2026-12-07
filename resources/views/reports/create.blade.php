@@ -152,7 +152,7 @@
             });
 
             // --- Star Rating ---
-            const ratingLabels = ['', '{{ __("Poor") }}', '{{ __("Fair") }}', '{{ __("Good") }}', '{{ __("Very Good") }}', '{{ __("Excellent") }}'];
+            const ratingLabels = ['', @json(__('Poor')), @json(__('Fair')), @json(__('Good')), @json(__('Very Good')), @json(__('Excellent'))];
             const starBtns = document.querySelectorAll('.star-btn');
             const ratingInput = document.getElementById('rating-input');
             const ratingLabel = document.getElementById('rating-label');
@@ -234,7 +234,7 @@
                     btn.type = 'button';
                     btn.className = 'absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-red-400 transition';
                     btn.textContent = '✕';
-                    btn.setAttribute('aria-label', '{{ __("Remove photo") }}');
+                    btn.setAttribute('aria-label', @json(__('Remove photo')));
                     btn.onclick = () => removeFile(i);
                     div.appendChild(img);
                     div.appendChild(btn);
@@ -259,7 +259,7 @@
             function toggleVoiceDictation() {
                 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
                 if (!SpeechRec) {
-                    alert('{{ __("Voice dictation is not supported on this browser. Please use Google Chrome or Microsoft Edge.") }}');
+                    alert(@json(__('Voice dictation is not supported on this browser. Please use Google Chrome or Microsoft Edge.')));
                     return;
                 }
 
@@ -285,7 +285,7 @@
                         isVoiceListening = true;
                         btn.classList.remove('bg-red-50', 'text-red-700');
                         btn.classList.add('bg-red-600', 'text-white', 'ring-2', 'ring-red-300');
-                        label.textContent = '{{ __("Stop") }}';
+                        label.textContent = @json(__('Stop'));
                         status.classList.remove('hidden');
                         status.classList.add('flex');
                         statusText.textContent = lang === 'bn-BD' ? '🔴 শুনছি... আপনার অভিজ্ঞতা বাংলায় বলুন...' : '🔴 Listening... Speak your report now...';
@@ -312,7 +312,7 @@
                     voiceRecognition.onerror = function (event) {
                         console.warn('Speech recognition warning:', event.error);
                         if (event.error === 'not-allowed') {
-                            alert('{{ __("Microphone permission was denied. Please allow microphone access in your browser.") }}');
+                            alert(@json(__('Microphone permission was denied. Please allow microphone access in your browser.')));
                         }
                         stopVoice();
                     };
@@ -331,7 +331,7 @@
                     isVoiceListening = false;
                     btn.classList.remove('bg-red-600', 'text-white', 'ring-2', 'ring-red-300');
                     btn.classList.add('bg-red-50', 'text-red-700');
-                    label.textContent = '{{ __("Speak (Voice)") }}';
+                    label.textContent = @json(__('Speak (Voice)'));
                     status.classList.add('hidden');
                     status.classList.remove('flex');
                 }

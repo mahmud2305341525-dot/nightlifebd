@@ -6,7 +6,18 @@ use Illuminate\Database\Eloquent\Model;
 
 class SafeHaven extends Model
 {
-    protected $guarded = [];
+    public const TYPES = ['police', 'hospital', 'pharmacy', 'fire_station', 'transit_hub'];
+
+    protected $fillable = [
+        'osm_id',
+        'type',
+        'name',
+        'lat',
+        'lng',
+        'phone',
+        'source',
+        'last_verified_at',
+    ];
 
     protected function casts(): array
     {

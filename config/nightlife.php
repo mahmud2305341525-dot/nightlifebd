@@ -15,7 +15,6 @@ return [
     | Never automatically enabled by local environment or APP_DEBUG alone.
     */
     'demo_enabled' => (bool) env('NIGHTLIFE_DEMO_ENABLED', false),
-    'use_queue' => (bool) env('NIGHTLIFE_USE_QUEUE', false),
     'ai_enabled' => (bool) env('NIGHTLIFE_AI_ENABLED', true),
     'ai_circuit_failures' => (int) env('NIGHTLIFE_AI_CIRCUIT_FAILURES', 3),
     'ai_circuit_minutes' => (int) env('NIGHTLIFE_AI_CIRCUIT_MINUTES', 10),
@@ -116,6 +115,11 @@ return [
     | the nearest police station / hospital / pharmacy in Dhaka traffic.
     */
     'avg_speed_kmh' => env('NIGHTLIFE_AVG_SPEED_KMH', 20),
+
+    'security' => [
+        'csp_enabled' => (bool) env('NIGHTLIFE_CSP_ENABLED', true),
+        'csp_mode' => env('NIGHTLIFE_CSP_MODE', 'enforce'),
+    ],
 
     /*
     |--------------------------------------------------------------------------

@@ -41,10 +41,18 @@
         <a href="#main-content" class="skip-link">{{ __('Skip to main content') }}</a>
 
         @php
-            $vendorProfile = auth()->user()?->vendorProfile;
-            $queueBadgeCount = $vendorProfile
-                ? \App\Models\VendorPickupOrder::where('vendor_profile_id', $vendorProfile->id)->whereIn('status', ['queued', 'preparing'])->count()
-                : 0;
+            $vendorUser = auth()->user();
+            $vendorProfile = $vendorUser?->relationLoaded('vendorProfile')
+                ? $vendorUser->getRelation('vendorProfile')
+                : $vendorUser?->vendorProfile()->first();
+            if ($vendorUser && $vendorProfile && ! $vendorUser->relationLoaded('vendorProfile')) {
+                $vendorUser->setRelation('vendorProfile', $vendorProfile);
+            }
+            $queueBadgeCount = isset($vendorQueueBadgeCount)
+                ? (int) $vendorQueueBadgeCount
+                : ($vendorProfile
+                    ? \App\Models\VendorPickupOrder::where('vendor_profile_id', $vendorProfile->id)->whereIn('status', ['queued', 'preparing'])->count()
+                    : 0);
             $vendorNav = [
                 ['vendor.dashboard', __('Dashboard'), 'vendor.dashboard', null],
                 ['vendor.live', __('Live Shift'), 'vendor.live*', null],
@@ -175,6 +183,23 @@
             </footer>
         </div>
 
+        <script>
+            function clearClientEmergencyPii() {
+                ['nl_emergency', 'nl_sos_last', 'nl_sos_queue', 'nl_havens_cache'].forEach(key => {
+                    try { localStorage.removeItem(key); } catch (e) {}
+                });
+                if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                    try { navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_USER_CACHE' }); } catch (e) {}
+                }
+            }
+            // Isolated vendor portal never uses citizen emergency storage; purge any stale citizen PII immediately.
+            clearClientEmergencyPii();
+            document.addEventListener('DOMContentLoaded', () => {
+                document.querySelectorAll('form[action$="/logout"]').forEach(form => {
+                    form.addEventListener('submit', clearClientEmergencyPii);
+                });
+            });
+        </script>
         @stack('scripts')
     </body>
 </html>

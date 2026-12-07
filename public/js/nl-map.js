@@ -401,11 +401,26 @@ NL.renderCorridorHavens = function (map, havens, layers) {
             iconAnchor: [12, 12],
             popupAnchor: [0, -12]
         });
-        const popup = `<div class="text-xs space-y-0.5">
-            <div class="font-bold text-slate-100">${meta.emoji} ${NL.esc(h.name)}</div>
-            <div class="text-indigo-300 font-semibold">${NL.esc(meta.label)}</div>
-            ${h.address ? `<div class="text-slate-300">${NL.esc(h.address)}</div>` : ''}
-        </div>`;
+        const popup = document.createElement('div');
+        popup.className = 'text-xs space-y-0.5';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'font-bold text-slate-100';
+        titleEl.textContent = meta.emoji + ' ' + String(h.name || '');
+        popup.appendChild(titleEl);
+
+        const typeEl = document.createElement('div');
+        typeEl.className = 'text-indigo-300 font-semibold';
+        typeEl.textContent = String(meta.label || '');
+        popup.appendChild(typeEl);
+
+        if (h.address) {
+            const addrEl = document.createElement('div');
+            addrEl.className = 'text-slate-300';
+            addrEl.textContent = String(h.address);
+            popup.appendChild(addrEl);
+        }
+
         layers.push(L.marker([h.lat, h.lng], { icon }).addTo(map).bindPopup(popup));
     });
 };
@@ -424,7 +439,10 @@ NL.focusStep = function (map, lat, lng, instruction, layers) {
     });
     const mkr = L.marker([lat, lng], { icon }).addTo(map);
     if (instruction) {
-        mkr.bindPopup(`<div class="text-xs font-semibold">${NL.esc(instruction)}</div>`).openPopup();
+        const popup = document.createElement('div');
+        popup.className = 'text-xs font-semibold';
+        popup.textContent = String(instruction);
+        mkr.bindPopup(popup).openPopup();
     }
     map._nlStepMarker = mkr;
     if (Array.isArray(layers)) layers.push(mkr);
@@ -518,7 +536,7 @@ NL.renderRoutes = function (map, d, routeLayers, layers, routeLabels, cardSelect
         }).addTo(map);
 
         const labelText = (routeLabels && routeLabels[key]) || key;
-        line.bindPopup(labelText);
+        line.bindPopup(NL.popupText(labelText));
         line.on('click', () => {
             NL.highlightRoute(routeLayers, key, cardSelector);
             if (typeof onSelect === 'function') onSelect(key);
@@ -632,6 +650,46 @@ NL.post = async function (url, body) {
 
 NL.esc = function (s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+};
+
+NL.safeUrl = function (url, allowRelative) {
+    if (typeof url !== 'string') {
+        return null;
+    }
+    if (/[\u0000-\u001F\u007F\\]/.test(url)) {
+        return null;
+    }
+    const trimmed = url.trim();
+    if (!trimmed) {
+        return null;
+    }
+    if (allowRelative && trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+        try {
+            const parsed = new URL(trimmed, window.location.origin);
+            if (
+                parsed.origin === window.location.origin &&
+                (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+                !parsed.pathname.startsWith('//')
+            ) {
+                return parsed.pathname + parsed.search + parsed.hash;
+            }
+        } catch (e) {
+            return null;
+        }
+        return null;
+    }
+    if (!/^https?:\/\//i.test(trimmed)) {
+        return null;
+    }
+    try {
+        const parsed = new URL(trimmed);
+        if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username || parsed.password) {
+            return null;
+        }
+        return parsed.href;
+    } catch (e) {
+        return null;
+    }
 };
 
 NL.locate = function () {

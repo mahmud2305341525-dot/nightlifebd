@@ -113,7 +113,9 @@ class ReportController extends Controller
 
                 if ($request->hasFile('photos')) {
                     foreach ($request->file('photos') as $file) {
-                        $processed = $photoService->processAndStore($file, $rep);
+                        // Sanitize and store photo bytes atomically inside transaction, deferring external AI calls
+                        // until AnalyzeReportJob runs outside any DB lock/transaction.
+                        $processed = $photoService->processAndStore($file, $rep, false);
                         $storedFiles[] = $processed['path'];
                         $storedFiles[] = $processed['thumbnail'];
 

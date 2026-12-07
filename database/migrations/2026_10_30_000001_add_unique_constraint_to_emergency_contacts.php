@@ -15,7 +15,13 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('emergency_contacts', function (Blueprint $table) {
+        $driver = Schema::getConnection()->getDriverName();
+        $isMySqlFamily = in_array($driver, ['mysql', 'mariadb'], true);
+
+        Schema::table('emergency_contacts', function (Blueprint $table) use ($isMySqlFamily) {
+            if ($isMySqlFamily && ! Schema::hasIndex('emergency_contacts', 'emergency_contacts_user_id_foreign')) {
+                $table->index('user_id', 'emergency_contacts_user_id_foreign');
+            }
             $table->dropUnique('emergency_contacts_user_phone_unique');
         });
     }

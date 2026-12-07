@@ -318,7 +318,7 @@ class Phase3NewFunctionalityTest extends TestCase
         // Create an active trip where no ping has been received for 20 minutes
         $trip = Trip::create([
             'user_id' => $user->id,
-            'token' => 'test-token-40-chars-length-string-12345678',
+            'token' => 'test-token-40-chars-length-string-123456',
             'kind' => 'ride',
             'destination' => 'Uttara Sector 3',
             'vehicle_plate' => 'DHK-METRO-123',

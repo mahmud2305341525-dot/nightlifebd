@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Vendor\Concerns\ResolvesVendorProfile;
 use App\Models\VendorPickupOrder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -12,9 +13,11 @@ use Illuminate\View\View;
 
 class PickupOrderController extends Controller
 {
+    use ResolvesVendorProfile;
+
     public function index(Request $request): View
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $orders = $profile->pickupOrders()
             ->with('user:id,name')
@@ -30,7 +33,7 @@ class PickupOrderController extends Controller
 
     public function live(Request $request): JsonResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $activeCount = $profile->pickupOrders()
             ->whereIn('status', ['queued', 'preparing', 'ready'])
@@ -67,7 +70,7 @@ class PickupOrderController extends Controller
 
     public function updateStatus(Request $request, VendorPickupOrder $order): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
         abort_unless($order->vendor_profile_id === $profile->id, 403);
 
         $validated = $request->validate([

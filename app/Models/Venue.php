@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PortableQuery;
 use App\Support\TimeBucket;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -135,7 +136,7 @@ class Venue extends Model
     public function scopeFilter(Builder $q, array $f): Builder
     {
         return $q
-            ->when($f['q'] ?? null, fn ($q, $v) => $q->where('name', 'like', "%{$v}%"))
+            ->when($f['q'] ?? null, fn ($q, $v) => PortableQuery::whereContains($q, 'name', (string) $v))
             ->when($f['category'] ?? null, fn ($q, $v) => $q->where('category', $v))
             ->when($f['area'] ?? null, fn ($q, $v) => $q->where('area', $v))
             ->when($f['price'] ?? null, fn ($q, $v) => $q->where('price_tier', $v));

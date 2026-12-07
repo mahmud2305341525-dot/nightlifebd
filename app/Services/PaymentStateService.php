@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\EventBooking;
 use App\Models\EventTicketTier;
+use App\Models\EventVendorBooth;
 use App\Models\PaymentEvent;
+use App\Models\VendorBoothPaymentEvent;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -511,6 +513,195 @@ class PaymentStateService
                 'status_reason' => $reason !== null ? mb_substr($reason, 0, 255) : null,
                 'amount' => $amount,
                 'currency' => $currency ?? $booking->currency,
+                'payload' => $payload,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            // Concurrent delivery of the identical provider_event_id; safely deduplicated.
+        }
+    }
+
+    public function confirmBoothPayment(
+        EventVendorBooth $booth,
+        string $provider,
+        string $reference,
+        ?string $eventId,
+        int $amountMinor,
+        array $payload = []
+    ): array {
+        return DB::transaction(function () use ($booth, $provider, $reference, $eventId, $amountMinor, $payload) {
+            $locked = EventVendorBooth::with('vendorProfile.user')->whereKey($booth->id)->lockForUpdate()->firstOrFail();
+
+            if ($eventId && $this->boothEventAlreadyProcessed($provider, $eventId)) {
+                return ['status' => 'already_processed', 'pass_code' => $locked->pass_code];
+            }
+
+            if ($locked->status === 'paid' && $locked->payment_status === 'paid') {
+                return ['status' => 'confirmed', 'message' => 'Already confirmed', 'pass_code' => $locked->pass_code];
+            }
+
+            if ($locked->status !== 'approved' || (int) $locked->fee_bdt <= 0) {
+                $this->recordBoothPaymentEvent(
+                    $locked,
+                    $provider,
+                    'booth.payment_invalid_state',
+                    $reference,
+                    $eventId,
+                    'verified',
+                    self::formatMinorUnits($amountMinor),
+                    $locked->currency ?: 'BDT',
+                    'Booth is not in an approved payable state.',
+                    $payload
+                );
+
+                return ['status' => 'rejected', 'message' => 'Booth is not eligible for payment confirmation'];
+            }
+
+            if (app()->isProduction() && ($provider === 'mock' || str_starts_with($reference, 'MOCK-'))) {
+                return ['status' => 'rejected', 'message' => 'Mock settlement is blocked in production'];
+            }
+
+            $this->recordBoothPaymentEvent(
+                $locked,
+                $provider,
+                'booth.payment_confirmed',
+                $reference,
+                $eventId,
+                'verified',
+                self::formatMinorUnits($amountMinor),
+                $locked->currency ?: 'BDT',
+                null,
+                $payload
+            );
+
+            $locked->update([
+                'status' => 'paid',
+                'payment_status' => 'paid',
+                'payment_provider' => $provider,
+                'payment_reference' => $reference,
+                'paid_at' => now(),
+                'webhook_verified_at' => now(),
+            ]);
+
+            AuditLog::record($locked->vendorProfile?->user_id, 'vendor_booth.paid', [
+                'booth_id' => $locked->id,
+                'event_id' => $locked->event_id,
+                'fee_bdt' => $locked->fee_bdt,
+                'provider' => $provider,
+                'reference' => $reference,
+                'provider_event_id' => $eventId,
+            ]);
+
+            return ['status' => 'confirmed', 'pass_code' => $locked->pass_code];
+        }, 3);
+    }
+
+    public function failBoothPayment(
+        EventVendorBooth $booth,
+        string $provider,
+        string $reference,
+        ?string $eventId,
+        string $reason,
+        array $payload = []
+    ): array {
+        return DB::transaction(function () use ($booth, $provider, $reference, $eventId, $reason, $payload) {
+            $locked = EventVendorBooth::whereKey($booth->id)->lockForUpdate()->firstOrFail();
+
+            if ($eventId && $this->boothEventAlreadyProcessed($provider, $eventId)) {
+                return ['status' => 'already_processed', 'pass_code' => $locked->pass_code];
+            }
+
+            if ($locked->status === 'paid' || ! self::canTransition($locked->payment_status ?: 'pending', 'failed')) {
+                $this->recordBoothPaymentEvent(
+                    $locked,
+                    $provider,
+                    'booth.payment_invalid_state',
+                    $reference,
+                    $eventId,
+                    'verified',
+                    self::formatMinorUnits(((int) $locked->fee_bdt) * 100),
+                    $locked->currency ?: 'BDT',
+                    'Cannot mark settled booth payment as failed.',
+                    $payload
+                );
+
+                return ['status' => 'rejected', 'message' => 'Invalid booth payment state transition'];
+            }
+
+            $this->recordBoothPaymentEvent(
+                $locked,
+                $provider,
+                'booth.payment_failed',
+                $reference,
+                $eventId,
+                'verified',
+                self::formatMinorUnits(((int) $locked->fee_bdt) * 100),
+                $locked->currency ?: 'BDT',
+                $reason,
+                $payload
+            );
+
+            $locked->update(['payment_status' => 'failed']);
+
+            return ['status' => 'failed', 'message' => $reason, 'pass_code' => $locked->pass_code];
+        }, 3);
+    }
+
+    public function recordRejectedBoothEvent(
+        EventVendorBooth $booth,
+        string $provider,
+        string $reference,
+        ?string $eventId,
+        string $eventType,
+        string $signatureStatus,
+        string $reason,
+        mixed $amount = null,
+        ?string $currency = null,
+        array $payload = []
+    ): void {
+        $this->recordBoothPaymentEvent(
+            $booth,
+            $provider,
+            $eventType,
+            $reference,
+            $eventId,
+            $signatureStatus,
+            $amount,
+            $currency,
+            $reason,
+            $payload
+        );
+    }
+
+    private function boothEventAlreadyProcessed(string $provider, string $eventId): bool
+    {
+        return VendorBoothPaymentEvent::where('provider', $provider)
+            ->where('provider_event_id', $eventId)
+            ->exists();
+    }
+
+    private function recordBoothPaymentEvent(
+        EventVendorBooth $booth,
+        string $provider,
+        string $eventType,
+        string $reference,
+        ?string $eventId,
+        string $signatureStatus,
+        mixed $amount,
+        ?string $currency,
+        ?string $reason,
+        array $payload
+    ): void {
+        try {
+            VendorBoothPaymentEvent::create([
+                'event_vendor_booth_id' => $booth->id,
+                'provider' => $provider,
+                'event_type' => $eventType,
+                'provider_reference' => $reference,
+                'provider_event_id' => $signatureStatus === 'verified' ? $eventId : null,
+                'signature_status' => $signatureStatus,
+                'status_reason' => $reason !== null ? mb_substr($reason, 0, 255) : null,
+                'amount' => $amount,
+                'currency' => $currency ?? ($booth->currency ?: 'BDT'),
                 'payload' => $payload,
             ]);
         } catch (UniqueConstraintViolationException) {

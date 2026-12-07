@@ -61,10 +61,36 @@ return new class extends Migration
     {
         Schema::dropIfExists('evidence_candidates');
         Schema::dropIfExists('venue_claims');
-        Schema::table('events', fn (Blueprint $table) => $table->dropColumn('submission_status'));
-        Schema::table('safe_havens', fn (Blueprint $table) => $table->dropColumn(['source', 'last_verified_at']));
-        Schema::table('venues', fn (Blueprint $table) => $table->dropColumn([
-            'source', 'source_id', 'source_url', 'imported_at', 'verification_level',
-        ]));
+        Schema::table('events', function (Blueprint $table) {
+            if (Schema::hasIndex('events', 'events_submission_status_index')) {
+                $table->dropIndex('events_submission_status_index');
+            }
+            if (Schema::hasColumn('events', 'submission_status')) {
+                $table->dropColumn('submission_status');
+            }
+        });
+        Schema::table('safe_havens', function (Blueprint $table) {
+            if (Schema::hasIndex('safe_havens', 'safe_havens_source_index')) {
+                $table->dropIndex('safe_havens_source_index');
+            }
+            $cols = array_values(array_filter(['source', 'last_verified_at'], fn ($c) => Schema::hasColumn('safe_havens', $c)));
+            if ($cols !== []) {
+                $table->dropColumn($cols);
+            }
+        });
+        Schema::table('venues', function (Blueprint $table) {
+            foreach (['venues_source_index', 'venues_source_id_index', 'venues_verification_level_index'] as $idx) {
+                if (Schema::hasIndex('venues', $idx)) {
+                    $table->dropIndex($idx);
+                }
+            }
+            $cols = array_values(array_filter(
+                ['source', 'source_id', 'source_url', 'imported_at', 'verification_level'],
+                fn ($c) => Schema::hasColumn('venues', $c)
+            ));
+            if ($cols !== []) {
+                $table->dropColumn($cols);
+            }
+        });
     }
 };

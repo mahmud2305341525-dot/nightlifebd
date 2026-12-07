@@ -49,9 +49,17 @@ class EventBookingController extends Controller
 
         try {
             $result = DB::transaction(function () use ($validated, $event, $userId, $idempotencyKey, $fingerprint, $currency) {
-                // Global lock hierarchy: users -> event_bookings -> event_ticket_tiers.
-                // Locking the user row serializes concurrent checkout requests by the same user.
+                // Global lock hierarchy: users -> events -> event_bookings -> event_ticket_tiers.
+                // Locking the user row serializes concurrent checkout requests by the same user,
+                // and locking the parent event row prevents race conditions without locking aggregate SUM().
                 User::whereKey($userId)->lockForUpdate()->firstOrFail();
+                $lockedEvent = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+
+                if ($lockedEvent->status !== 'published' || ($lockedEvent->ends_at && $lockedEvent->ends_at->isPast())) {
+                    throw ValidationException::withMessages([
+                        'ticket_tier_id' => __('Bookings are not available for this event.'),
+                    ]);
+                }
 
                 $existing = EventBooking::where('user_id', $userId)
                     ->where('idempotency_key', $idempotencyKey)
@@ -70,7 +78,7 @@ class EventBookingController extends Controller
 
                 $now = now();
                 $existingUserTickets = (int) EventBooking::where('user_id', $userId)
-                    ->where('event_id', $event->id)
+                    ->where('event_id', $lockedEvent->id)
                     ->where('ticket_tier_id', (int) $validated['ticket_tier_id'])
                     ->whereIn('status', ['confirmed', 'checked_in', 'pending_payment'])
                     ->whereNotIn('payment_status', ['cancelled', 'refund_pending', 'refunded', 'expired'])
@@ -79,12 +87,11 @@ class EventBookingController extends Controller
                             ->orWhereNull('payment_expires_at')
                             ->orWhere('payment_expires_at', '>', $now);
                     })
-                    ->lockForUpdate()
                     ->sum('quantity');
 
                 /** @var EventTicketTier|null $tier */
                 $tier = EventTicketTier::where('id', $validated['ticket_tier_id'])
-                    ->where('event_id', $event->id)
+                    ->where('event_id', $lockedEvent->id)
                     ->lockForUpdate()
                     ->first();
 

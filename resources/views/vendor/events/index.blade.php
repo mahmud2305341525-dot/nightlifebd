@@ -28,12 +28,33 @@
                                         {{ __(ucfirst($existing->status)) }} · {{ $existing->pass_code }}
                                     </span>
                                     @if ($existing->status === 'approved')
-                                        <form method="POST" action="{{ route('vendor.booths.pay', $existing) }}">
-                                            @csrf
-                                            <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">
-                                                {{ __('Pay Booth Fee (৳:fee)', ['fee' => number_format($existing->fee_bdt)]) }}
-                                            </button>
-                                        </form>
+                                        @php
+                                            $boothPaymentEnabled = (int) $existing->fee_bdt <= 0
+                                                || (! app()->isProduction() && config('nightlife.demo_enabled') && config('nightlife.payments_driver', 'none') === 'mock');
+                                        @endphp
+                                        @if ((int) $existing->fee_bdt <= 0)
+                                            <form method="POST" action="{{ route('vendor.booths.pay', $existing) }}">
+                                                @csrf
+                                                <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">
+                                                    {{ __('Confirm Free Booth') }}
+                                                </button>
+                                            </form>
+                                        @elseif ($existing->payment_status === 'pending')
+                                            <span class="px-3 py-1.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-semibold">
+                                                {{ __('Awaiting Gateway Confirmation (:ref)', ['ref' => $existing->payment_reference]) }}
+                                            </span>
+                                        @elseif ($boothPaymentEnabled)
+                                            <form method="POST" action="{{ route('vendor.booths.pay', $existing) }}">
+                                                @csrf
+                                                <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">
+                                                    {{ __('Pay Booth Fee (৳:fee)', ['fee' => number_format($existing->fee_bdt)]) }}
+                                                </button>
+                                            </form>
+                                        @else
+                                            <span class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold" title="{{ __('Paid vendor booth settlement is disabled until a live payment provider is configured.') }}">
+                                                {{ __('Paid Checkout Disabled (৳:fee)', ['fee' => number_format($existing->fee_bdt)]) }}
+                                            </span>
+                                        @endif
                                     @endif
                                     @if (in_array($existing->status, ['approved', 'paid'], true))
                                         <a href="{{ route('vendor.booths.pass', $existing) }}" class="px-3 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 font-semibold">

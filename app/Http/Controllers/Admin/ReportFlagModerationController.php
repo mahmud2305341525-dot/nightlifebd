@@ -46,7 +46,26 @@ class ReportFlagModerationController extends Controller
             'action' => ['nullable', Rule::in(['reject_report', 'ban_author'])],
         ]);
         $action = $validated['action'] ?? 'reject_report';
-        $report = $flag->report;
+        $report = $flag->report()->withTrashed()->with(['user', 'venue'])->first();
+
+        if (! $report) {
+            $actionText = 'Closed flag because the underlying report no longer exists';
+            DB::transaction(function () use ($request, $flag, $action, $actionText) {
+                $flag->update([
+                    'status' => 'resolved',
+                    'reviewed_by' => $request->user()->id,
+                    'action_taken' => $actionText,
+                ]);
+                AuditLog::record($request->user()->id, 'report_flag.resolved', [
+                    'flag_id' => $flag->id,
+                    'report_id' => $flag->report_id,
+                    'action' => $action,
+                    'missing_report' => true,
+                ]);
+            }, 3);
+
+            return back()->with('status', __('Report flag resolved: :action.', ['action' => $actionText]));
+        }
 
         if ($action === 'ban_author' && $report->user) {
             $staffAuth->assertCanBanOrSuspend($request->user(), $report->user);
@@ -56,11 +75,17 @@ class ReportFlagModerationController extends Controller
             if ($action === 'ban_author' && $report->user) {
                 $report->user->forceFill(['is_banned' => true])->save();
                 $staffAuth->revokeSessions($report->user);
-                $report->update(['status' => 'rejected']);
+                if (! $report->trashed()) {
+                    $report->update(['status' => 'rejected']);
+                }
                 $text = 'Author banned and report rejected';
             } else {
-                $report->update(['status' => 'rejected']);
-                $text = 'Report rejected and removed from safety scoring';
+                if (! $report->trashed()) {
+                    $report->update(['status' => 'rejected']);
+                }
+                $text = $report->trashed()
+                    ? 'Flag closed for withdrawn/deleted report'
+                    : 'Report rejected and removed from safety scoring';
             }
 
             $flag->update([
@@ -82,12 +107,15 @@ class ReportFlagModerationController extends Controller
                 'flag_id' => $flag->id,
                 'report_id' => $report->id,
                 'action' => $action,
+                'report_trashed' => $report->trashed(),
             ]);
 
             return $text;
         }, 3);
 
-        $scores->recalcAffectedBy($report);
+        if (! $report->trashed()) {
+            $scores->recalcAffectedBy($report);
+        }
 
         return back()->with('status', __('Report flag resolved: :action.', ['action' => $actionText]));
     }
