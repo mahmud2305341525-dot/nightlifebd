@@ -22,7 +22,9 @@ return new class extends Migration
             if ($isMySqlFamily && ! Schema::hasIndex('emergency_contacts', 'emergency_contacts_user_id_foreign')) {
                 $table->index('user_id', 'emergency_contacts_user_id_foreign');
             }
-            $table->dropUnique('emergency_contacts_user_phone_unique');
+            if (Schema::hasIndex('emergency_contacts', 'emergency_contacts_user_phone_unique')) {
+                $table->dropUnique('emergency_contacts_user_phone_unique');
+            }
         });
     }
 };

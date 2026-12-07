@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
+use App\Support\LogRedactor;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 /**
  * Thin wrapper around the Google Gemini free-tier REST API.
@@ -141,25 +141,7 @@ class GeminiService
 
     private function sanitizeLogError(mixed $message): string
     {
-        $text = is_string($message) ? trim($message) : '';
-        if ($text === '') {
-            return 'unknown_error';
-        }
-
-        // Scrub API keys, bearer tokens, bot tokens, or URL query parameters before writing logs.
-        $text = preg_replace([
-            '/\b((?:api_?key|key|token|secret)=)[^&\s,;]+/i',
-            '/\bAIza[0-9A-Za-z\-_]{10,}\b/',
-            '/\bBearer\s+[A-Za-z0-9\-._~+\/]+=*/i',
-            '/bot\d+:[A-Za-z0-9\-_]+/i',
-        ], [
-            '$1[REDACTED]',
-            '[REDACTED_KEY]',
-            'Bearer [REDACTED]',
-            'bot[REDACTED]',
-        ], $text) ?? $text;
-
-        return Str::limit(preg_replace('/\s+/', ' ', $text) ?? $text, 180);
+        return LogRedactor::sanitize($message);
     }
 
     public function decode(?string $text): ?array

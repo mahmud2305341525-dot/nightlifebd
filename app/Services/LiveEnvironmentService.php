@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\LogRedactor;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -149,7 +150,7 @@ class LiveEnvironmentService
                 'wind_kmh' => isset($cur['wind_speed_10m']) ? round((float) $cur['wind_speed_10m'], 1) : null,
             ];
         } catch (\Throwable $e) {
-            Log::info('Open-Meteo forecast unavailable: '.$e->getMessage());
+            Log::info('Open-Meteo forecast unavailable: '.LogRedactor::sanitize($e->getMessage()));
 
             return null;
         }
@@ -179,7 +180,7 @@ class LiveEnvironmentService
                 'category_label' => $this->aqiLabel($aqi),
             ];
         } catch (\Throwable $e) {
-            Log::info('Open-Meteo air-quality unavailable: '.$e->getMessage());
+            Log::info('Open-Meteo air-quality unavailable: '.LogRedactor::sanitize($e->getMessage()));
 
             return null;
         }

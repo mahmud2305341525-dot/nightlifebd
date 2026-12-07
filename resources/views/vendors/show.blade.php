@@ -153,7 +153,7 @@
                 @if ($vendor->accepts_bangla_qr)
                     <section class="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70 rounded-2xl p-5 shadow-sm flex items-center gap-4">
                         @if ($vendor->bangla_qr_image_path)
-                            <img src="{{ asset('storage/'.$vendor->bangla_qr_image_path) }}" alt="{{ __('Bangla QR') }}" class="w-24 h-24 object-contain rounded-xl bg-white border border-slate-200 shrink-0 p-1">
+                            <img src="{{ route('vendors.qr', $vendor) }}" alt="{{ __('Bangla QR') }}" class="w-24 h-24 object-contain rounded-xl bg-white border border-slate-200 shrink-0 p-1">
                         @else
                             <div class="w-20 h-20 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-3xl shrink-0">💳</div>
                         @endif

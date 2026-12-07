@@ -241,10 +241,12 @@ class DataPrivacyController extends Controller
 
         $tempPath = sprintf('private_exports/%d/%s.json', $user->id, Str::uuid());
 
+        $privateDisk = Storage::disk(config('filesystems.disks.private_uploads.driver') === 's3' ? 'private_uploads' : 'local');
+
         try {
-            Storage::disk('local')->put($tempPath, $json);
+            $privateDisk->put($tempPath, $json);
         } finally {
-            Storage::disk('local')->delete($tempPath);
+            $privateDisk->delete($tempPath);
         }
 
         AuditLog::record($user->id, 'user.data_exported', [

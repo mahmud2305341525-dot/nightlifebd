@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\Geo;
+use App\Support\LogRedactor;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -79,7 +80,7 @@ class LiveTrafficService
 
             return $list;
         } catch (\Throwable $e) {
-            Log::info('TomTom traffic incidents unavailable: '.$e->getMessage());
+            Log::info('TomTom traffic incidents unavailable: '.LogRedactor::sanitize($e->getMessage()));
 
             return [];
         }
@@ -134,7 +135,7 @@ class LiveTrafficService
 
             return $data;
         } catch (\Throwable $e) {
-            Log::info('TomTom flow segment unavailable: '.$e->getMessage());
+            Log::info('TomTom flow segment unavailable: '.LogRedactor::sanitize($e->getMessage()));
 
             return null;
         }
@@ -195,7 +196,7 @@ class LiveTrafficService
 
             return $data;
         } catch (\Throwable $e) {
-            Log::info('TomTom route traffic summary unavailable: '.$e->getMessage());
+            Log::info('TomTom route traffic summary unavailable: '.LogRedactor::sanitize($e->getMessage()));
 
             return null;
         }

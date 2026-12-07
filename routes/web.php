@@ -27,6 +27,7 @@ use App\Http\Controllers\TripController;
 use App\Http\Controllers\Vendor;
 use App\Http\Controllers\VendorDirectoryController;
 use App\Http\Controllers\VendorPickupController;
+use App\Http\Controllers\VendorQrController;
 use App\Http\Controllers\VenueClaimController;
 use App\Http\Controllers\VenueController;
 use App\Http\Middleware\EnsureDemoMode;
@@ -47,7 +48,7 @@ Route::view('/offline', 'offline')->name('offline');
 Route::view('/how-it-works', 'how-it-works')->name('how-it-works');
 Route::get('/legal/takedown', [TakedownRequestController::class, 'create'])->name('legal.takedown');
 Route::post('/legal/takedown', [TakedownRequestController::class, 'store'])->middleware('turnstile')->name('legal.takedown.store');
-Route::post('/webhooks/telegram', [EmergencyContactController::class, 'telegramWebhook'])->name('webhooks.telegram');
+Route::post('/webhooks/telegram', [EmergencyContactController::class, 'telegramWebhook'])->middleware('throttle:telegram-webhook')->name('webhooks.telegram');
 Route::post('/webhooks/payments/mock', [EventBookingController::class, 'mockWebhook'])->middleware('throttle:payment-webhook')->name('payments.mock.webhook');
 
 Route::get('/venues', [VenueController::class, 'index'])->name('venues.index');
@@ -56,6 +57,7 @@ Route::post('/venues/{venue}/claim', [VenueClaimController::class, 'store'])->mi
 
 Route::get('/vendors', [VendorDirectoryController::class, 'index'])->name('vendors.index');
 Route::get('/vendors/{vendor}', [VendorDirectoryController::class, 'show'])->whereNumber('vendor')->name('vendors.show');
+Route::get('/vendors/{vendor}/bangla-qr', [VendorQrController::class, 'show'])->whereNumber('vendor')->name('vendors.qr');
 Route::post('/vendors/{vendor}/reviews', [VendorDirectoryController::class, 'storeReview'])->middleware(['auth', 'not_banned', 'not_vendor'])->whereNumber('vendor')->name('vendors.reviews.store');
 Route::post('/vendors/deals/{deal}/claim', [VendorDirectoryController::class, 'claimDeal'])->middleware(['auth', 'not_banned', 'not_vendor', 'throttle:20,1'])->whereNumber('deal')->name('vendors.deals.claim');
 Route::post('/vendors/{vendor}/pickup', [VendorPickupController::class, 'store'])->middleware(['auth', 'verified', 'not_banned', 'not_vendor', 'throttle:20,1'])->whereNumber('vendor')->name('vendors.pickup.store');
@@ -143,7 +145,7 @@ Route::middleware(['auth', 'not_banned', 'not_vendor'])->group(function () {
 
     Route::get('/sos', [SafetyController::class, 'sosPage'])->name('sos.index');
     Route::post('/sos', [SafetyController::class, 'sos'])->middleware('throttle:6,1')->name('sos.trigger');
-    Route::get('/api/emergency-data', [SafetyController::class, 'emergencyData'])->name('api.emergency');
+    Route::get('/api/emergency-data', [SafetyController::class, 'emergencyData'])->middleware('throttle:emergency-data')->name('api.emergency');
 
     Route::get('/trips', [TripController::class, 'index'])->name('trips.index');
     Route::post('/trips', [TripController::class, 'store'])->middleware('throttle:10,1,trips-store')->name('trips.store');
@@ -153,8 +155,8 @@ Route::middleware(['auth', 'not_banned', 'not_vendor'])->group(function () {
 
     Route::get('/timer', [TimerController::class, 'index'])->name('timer.index');
     Route::post('/timer', [TimerController::class, 'store'])->middleware('throttle:10,1,timer-store')->name('timer.store');
-    Route::post('/timer/{timer}/confirm', [TimerController::class, 'confirm'])->name('timer.confirm');
-    Route::delete('/timer/{timer}', [TimerController::class, 'destroy'])->name('timer.destroy');
+    Route::post('/timer/{timer}/confirm', [TimerController::class, 'confirm'])->middleware('throttle:timer-action')->name('timer.confirm');
+    Route::delete('/timer/{timer}', [TimerController::class, 'destroy'])->middleware('throttle:timer-action')->name('timer.destroy');
 
     Route::view('/fake-call', 'fakecall')->name('fakecall');
 
@@ -178,7 +180,7 @@ Route::middleware(['auth', 'not_banned', 'not_vendor'])->group(function () {
 Route::prefix('vendor')->name('vendor.')->group(function () {
     Route::middleware('guest')->group(function () {
         Route::get('/register', [Vendor\VendorAuthController::class, 'showRegister'])->name('register');
-        Route::post('/register', [Vendor\VendorAuthController::class, 'register'])->middleware('turnstile')->name('register.store');
+        Route::post('/register', [Vendor\VendorAuthController::class, 'register'])->middleware(['turnstile', 'throttle:vendor-register'])->name('register.store');
         Route::get('/login', [Vendor\VendorAuthController::class, 'showLogin'])->name('login');
         Route::post('/login', [Vendor\VendorAuthController::class, 'login'])->name('login.store');
     });

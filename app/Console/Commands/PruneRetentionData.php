@@ -53,7 +53,7 @@ class PruneRetentionData extends Command
                     });
             });
 
-        $localDisk = Storage::disk('local');
+        $localDisk = Storage::disk(config('filesystems.disks.private_uploads.driver') === 's3' ? 'private_uploads' : 'local');
         $exportCutoff = now()->subMinutes($tempExportMinutes)->getTimestamp();
         $staleExportFiles = collect($localDisk->allFiles('private_exports'))
             ->filter(function (string $path) use ($localDisk, $exportCutoff) {

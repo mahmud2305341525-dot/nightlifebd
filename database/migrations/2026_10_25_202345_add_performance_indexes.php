@@ -37,12 +37,18 @@ return new class extends Migration
             if ($isMySqlFamily && ! Schema::hasIndex('reports', 'reports_venue_id_foreign')) {
                 $table->index('venue_id', 'reports_venue_id_foreign');
             }
-            $table->dropIndex('reports_venue_status_idx');
-            $table->dropIndex('reports_status_lat_lng_idx');
+            if (Schema::hasIndex('reports', 'reports_venue_status_idx')) {
+                $table->dropIndex('reports_venue_status_idx');
+            }
+            if (Schema::hasIndex('reports', 'reports_status_lat_lng_idx')) {
+                $table->dropIndex('reports_status_lat_lng_idx');
+            }
         });
 
         Schema::table('venues', function (Blueprint $table) {
-            $table->dropIndex('venues_status_area_idx');
+            if (Schema::hasIndex('venues', 'venues_status_area_idx')) {
+                $table->dropIndex('venues_status_area_idx');
+            }
         });
     }
 };
