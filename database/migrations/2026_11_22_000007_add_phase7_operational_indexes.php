@@ -28,17 +28,31 @@ return new class extends Migration
         $driver = Schema::getConnection()->getDriverName();
         $isMySqlFamily = in_array($driver, ['mysql', 'mariadb'], true);
 
-        Schema::table('dark_spots', fn (Blueprint $table) => $table->dropIndex('dark_spots_geo_status_idx'));
+        Schema::table('dark_spots', function (Blueprint $table) {
+            if (Schema::hasIndex('dark_spots', 'dark_spots_geo_status_idx')) {
+                $table->dropIndex('dark_spots_geo_status_idx');
+            }
+        });
         Schema::table('trips', function (Blueprint $table) use ($isMySqlFamily) {
             if ($isMySqlFamily && ! Schema::hasIndex('trips', 'trips_user_id_foreign')) {
                 $table->index('user_id', 'trips_user_id_foreign');
             }
-            $table->dropIndex('trips_active_user_idx');
+            if (Schema::hasIndex('trips', 'trips_active_user_idx')) {
+                $table->dropIndex('trips_active_user_idx');
+            }
         });
-        Schema::table('safe_havens', fn (Blueprint $table) => $table->dropIndex('havens_geo_type_idx'));
+        Schema::table('safe_havens', function (Blueprint $table) {
+            if (Schema::hasIndex('safe_havens', 'havens_geo_type_idx')) {
+                $table->dropIndex('havens_geo_type_idx');
+            }
+        });
         Schema::table('reports', function (Blueprint $table) {
-            $table->dropIndex('reports_status_incident_idx');
-            $table->dropIndex('reports_geo_time_idx');
+            if (Schema::hasIndex('reports', 'reports_status_incident_idx')) {
+                $table->dropIndex('reports_status_incident_idx');
+            }
+            if (Schema::hasIndex('reports', 'reports_geo_time_idx')) {
+                $table->dropIndex('reports_geo_time_idx');
+            }
         });
     }
 };

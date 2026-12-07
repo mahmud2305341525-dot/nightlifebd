@@ -89,7 +89,7 @@
 
                 @if ($profile->bangla_qr_image_path)
                     <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                        <img src="{{ asset('storage/'.$profile->bangla_qr_image_path) }}" alt="{{ __('Bangla QR') }}" class="w-16 h-16 object-contain rounded-lg bg-white border border-slate-200">
+                        <img src="{{ route('vendors.qr', $profile) }}" alt="{{ __('Bangla QR') }}" class="w-16 h-16 object-contain rounded-lg bg-white border border-slate-200">
                         <div class="text-xs text-slate-600 dark:text-slate-300">
                             <div class="font-semibold">{{ __('Current QR Code Uploaded') }}</div>
                             <div>{{ $profile->bangla_qr_merchant_label ?: $profile->stall_name }}</div>

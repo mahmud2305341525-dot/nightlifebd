@@ -56,7 +56,8 @@ class ProfileController extends Controller
 
         $oldQrPath = $profile->bangla_qr_image_path;
         $newQrPath = null;
-        $publicDisk = Storage::disk('public');
+        $qrDiskName = config('filesystems.disks.vendor_qr.driver') === 's3' ? 'vendor_qr' : 'public';
+        $qrDisk = Storage::disk($qrDiskName);
 
         if ($request->hasFile('bangla_qr_image')) {
             try {
@@ -68,7 +69,7 @@ class ProfileController extends Controller
             }
 
             $candidatePath = 'vendor-qr/'.Str::random(40).'.'.$sanitized['extension'];
-            if (! $publicDisk->put($candidatePath, $sanitized['bytes'])) {
+            if (! $qrDisk->put($candidatePath, $sanitized['bytes'], 'private')) {
                 return back()->withErrors([
                     'bangla_qr_image' => __('Could not store uploaded Bangla QR image. Existing image was preserved.'),
                 ])->withInput();
@@ -96,15 +97,19 @@ class ProfileController extends Controller
                 ]);
             }, 3);
         } catch (\Throwable $e) {
-            if ($newQrPath && $publicDisk->exists($newQrPath)) {
-                $publicDisk->delete($newQrPath);
+            if ($newQrPath && $qrDisk->exists($newQrPath)) {
+                $qrDisk->delete($newQrPath);
             }
             throw $e;
         }
 
         // Only remove previous QR image after replacement succeeded and committed.
-        if ($newQrPath && $oldQrPath && $oldQrPath !== $newQrPath && $publicDisk->exists($oldQrPath)) {
-            $publicDisk->delete($oldQrPath);
+        if ($newQrPath && $oldQrPath && $oldQrPath !== $newQrPath) {
+            if ($qrDisk->exists($oldQrPath)) {
+                $qrDisk->delete($oldQrPath);
+            } elseif (Storage::disk('public')->exists($oldQrPath)) {
+                Storage::disk('public')->delete($oldQrPath);
+            }
         }
 
         return back()->with('status', __('Vendor profile updated.'));

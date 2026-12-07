@@ -79,7 +79,7 @@
                         </div>
 
                         <div class="p-3 bg-white rounded-2xl border border-emerald-200 shadow-sm inline-flex items-center justify-center">
-                            <img src="{{ asset('storage/'.$profile->bangla_qr_image_path) }}" alt="{{ __('Bangla QR') }}" class="w-[220px] h-[220px] object-contain">
+                            <img src="{{ route('vendors.qr', $profile) }}" alt="{{ __('Bangla QR') }}" class="w-[220px] h-[220px] object-contain">
                         </div>
 
                         <div class="text-xs text-slate-600 font-medium">

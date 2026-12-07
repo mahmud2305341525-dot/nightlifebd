@@ -31,7 +31,7 @@ class VenueClaimController extends Controller
         abort_if($existingActive, 422, __('A pending or approved claim already exists for this venue.'));
 
         $file = $request->file('evidence');
-        $localDisk = Storage::disk('local');
+        $localDisk = Storage::disk(config('filesystems.disks.private_uploads.driver') === 's3' ? 'private_uploads' : 'local');
         $detectedMime = IncidentPhotoService::detectMime($file);
 
         if ($detectedMime === 'application/pdf') {

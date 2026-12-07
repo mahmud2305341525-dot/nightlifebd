@@ -135,11 +135,16 @@ class AccountDeletionService
             $lockedUser->delete();
         }, 3);
 
-        $localDisk = Storage::disk('local');
-        $localDisk->deleteDirectory("private_exports/{$userId}");
+        $privateDisk = Storage::disk(config('filesystems.disks.private_uploads.driver') === 's3' ? 'private_uploads' : 'local');
+        $privateDisk->deleteDirectory("private_exports/{$userId}");
         foreach ($claimEvidencePaths as $evidencePath) {
-            if (is_string($evidencePath) && $evidencePath !== '' && $localDisk->exists($evidencePath)) {
-                $localDisk->delete($evidencePath);
+            if (! is_string($evidencePath) || $evidencePath === '') {
+                continue;
+            }
+            if ($privateDisk->exists($evidencePath)) {
+                $privateDisk->delete($evidencePath);
+            } elseif (Storage::disk('local')->exists($evidencePath)) {
+                Storage::disk('local')->delete($evidencePath);
             }
         }
 

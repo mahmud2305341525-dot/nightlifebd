@@ -520,18 +520,18 @@
                                 <span class="font-bold text-xs" style="color:${color}">${NL.esc(obj.label)}</span>
                             </div>
                             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${cGradeCls(obj.grade)}">
-                                ${obj.grade === 'U' ? @json(__('Unrated')) : ('@lang('Grade') ' + obj.grade)}
+                                ${obj.grade === 'U' ? @json(__('Unrated')) : (@json(__('Grade')) + ' ' + NL.esc(obj.grade))}
                             </span>
                         </div>
                         <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-700 dark:text-slate-300">
-                            <div>🛣️ ${obj.distance_km} km</div>
-                            <div>⏱️ ${obj.duration_min} min</div>
-                            <div>⚠️ ${obj.incidents} @lang('incidents')</div>
-                            <div>🌑 ${obj.dark_spots} @lang('dark spots')</div>
-                            <div>🏥 ${obj.havens} @lang('help pts')</div>
-                            <div>📊 ${obj.risk_per_km} @lang('risk/km')</div>
+                            <div>🛣️ ${Number(obj.distance_km)} km</div>
+                            <div>⏱️ ${Number(obj.duration_min)} min</div>
+                            <div>⚠️ ${Number(obj.incidents)} @lang('incidents')</div>
+                            <div>🌑 ${Number(obj.dark_spots)} @lang('dark spots')</div>
+                            <div>🏥 ${Number(obj.havens)} @lang('help pts')</div>
+                            <div>📊 ${Number(obj.risk_per_km)} @lang('risk/km')</div>
                         </div>
-                        ${obj.extra_min > 0 ? `<div class="mt-2 text-[11px] text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 rounded px-2 py-0.5">+${obj.extra_min} min · +${obj.extra_km} km @lang('vs fastest')</div>` : ''}
+                        ${obj.extra_min > 0 ? `<div class="mt-2 text-[11px] text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 rounded px-2 py-0.5">+${Number(obj.extra_min)} min · +${Number(obj.extra_km)} km @lang('vs fastest')</div>` : ''}
                         ${obj.recommendation_reason ? `<div class="mt-2 text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 rounded p-1.5 border border-slate-200 dark:border-slate-700 flex items-start gap-1"><span class="text-xs">💡</span><span>${NL.esc(obj.recommendation_reason)}</span></div>` : ''}
                     </div>`;
                 };
@@ -545,7 +545,7 @@
                 if (!t.same_route) {
                     const safest = t.safest;
                     cardsHTML += `<div class="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-950/40 dark:to-emerald-950/30 rounded-xl border border-green-200 dark:border-green-800 p-3 text-xs text-green-800 dark:text-green-300">
-                        🎯 <strong>@lang('Cost of Safety'):</strong> @lang('Trading') <strong>${safest.extra_min} @lang('minute(s)')</strong> buys a <strong>@lang('Grade') ${NL.esc(safest.grade)}</strong> route avoiding <strong>${Math.max(0, t.fastest.incidents - safest.incidents)}</strong> incident area(s) and passing <strong>${safest.havens}</strong> help points.
+                        🎯 <strong>@lang('Cost of Safety'):</strong> @lang('Trading') <strong>${Number(safest.extra_min)} @lang('minute(s)')</strong> buys a <strong>@lang('Grade') ${NL.esc(safest.grade)}</strong> route avoiding <strong>${Number(Math.max(0, t.fastest.incidents - safest.incidents))}</strong> incident area(s) and passing <strong>${Number(safest.havens)}</strong> help points.
                     </div>`;
                 }
 

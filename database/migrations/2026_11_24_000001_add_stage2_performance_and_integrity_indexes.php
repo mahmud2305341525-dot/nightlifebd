@@ -36,7 +36,9 @@ return new class extends Migration
             if ($isMySqlFamily && ! Schema::hasIndex('event_notifications', 'event_notifications_event_id_foreign')) {
                 $table->index('event_id', 'event_notifications_event_id_foreign');
             }
-            $table->dropUnique('event_notifications_event_id_user_id_unique');
+            if (Schema::hasIndex('event_notifications', 'event_notifications_event_id_user_id_unique')) {
+                $table->dropUnique('event_notifications_event_id_user_id_unique');
+            }
         });
     }
 };
