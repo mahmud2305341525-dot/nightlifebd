@@ -345,11 +345,29 @@ class Phase6Batch3RemediationTest extends TestCase
         $this->assertTrue($cors['supports_credentials']);
 
         // Verify TRUSTED_PROXIES filtering rejects garbage while accepting IP/CIDR
-        $prev = $_ENV['TRUSTED_PROXIES'] ?? null;
-        putenv('TRUSTED_PROXIES=10.0.0.1, invalid-proxy, 192.168.1.0/24');
-        $tp = require config_path('trustedproxy.php');
-        $this->assertSame(['10.0.0.1', '192.168.1.0/24'], $tp['proxies']);
-        putenv($prev === null ? 'TRUSTED_PROXIES' : 'TRUSTED_PROXIES='.$prev);
+        $prevEnv = $_ENV['TRUSTED_PROXIES'] ?? null;
+        $prevServer = $_SERVER['TRUSTED_PROXIES'] ?? null;
+        $prevPutenv = getenv('TRUSTED_PROXIES');
+        $testProxies = '10.0.0.1, invalid-proxy, 192.168.1.0/24';
+        $_ENV['TRUSTED_PROXIES'] = $testProxies;
+        $_SERVER['TRUSTED_PROXIES'] = $testProxies;
+        putenv('TRUSTED_PROXIES='.$testProxies);
+        try {
+            $tp = require config_path('trustedproxy.php');
+            $this->assertSame(['10.0.0.1', '192.168.1.0/24'], $tp['proxies']);
+        } finally {
+            if ($prevEnv === null) {
+                unset($_ENV['TRUSTED_PROXIES']);
+            } else {
+                $_ENV['TRUSTED_PROXIES'] = $prevEnv;
+            }
+            if ($prevServer === null) {
+                unset($_SERVER['TRUSTED_PROXIES']);
+            } else {
+                $_SERVER['TRUSTED_PROXIES'] = $prevServer;
+            }
+            putenv($prevPutenv === false ? 'TRUSTED_PROXIES' : 'TRUSTED_PROXIES='.$prevPutenv);
+        }
     }
 
     public function test_loc01_loc02_bangla_translations_cover_framework_and_all_app_keys(): void
