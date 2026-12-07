@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\RunLiveDataSyncJob;
 use App\Models\AuditLog;
 use App\Support\PublicCatalogCache;
 use Illuminate\Http\RedirectResponse;
@@ -20,13 +21,17 @@ class LiveDataSyncController extends Controller
 
         $target = $validated['target'];
 
-        $exitCode = match ($target) {
-            'news' => Artisan::call('incidents:fetch-news', ['--limit' => 25]),
-            'osm_venues' => Artisan::call('venues:import'),
-            'osm_havens' => Artisan::call('havens:import'),
-            'transit' => Artisan::call('transit:import'),
-            'google_places' => Artisan::call('venues:enrich-places', ['--limit' => 15]),
-        };
+        if (config('nightlife.use_queue')) {
+            RunLiveDataSyncJob::dispatch($target, $request->user()->id);
+
+            AuditLog::record($request->user()->id, 'admin.live_data_sync_queued', [
+                'target' => $target,
+            ]);
+
+            return back()->with('status', __('Live data sync queued for :target.', ['target' => $target]));
+        }
+
+        $exitCode = RunLiveDataSyncJob::runArtisanTarget($target);
 
         $output = trim(Artisan::output());
         PublicCatalogCache::forgetAll();

@@ -315,6 +315,7 @@ class VendorPickupAndMrtTest extends TestCase
 
     public function test_vendor_demo_seeder_includes_bangla_qr_and_sample_pickup_token(): void
     {
+        config(['nightlife.demo_enabled' => true]);
         $this->seed(VendorDemoSeeder::class);
         $this->seed(VendorDemoSeeder::class);
 

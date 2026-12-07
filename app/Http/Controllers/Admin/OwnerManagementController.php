@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\VenueOwnerProfile;
 use App\Services\StaffAuthorizationService;
+use App\Support\PortableQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,11 @@ class OwnerManagementController extends Controller
     public function index(Request $request): View
     {
         $profiles = VenueOwnerProfile::with(['user.roles', 'reviewer'])
-            ->when($request->filled('q'), fn ($q) => $q->whereHas('user', fn ($u) => $u->where('name', 'like', '%'.$request->q.'%')->orWhere('email', 'like', '%'.$request->q.'%')))
+            ->when($request->filled('q'), fn ($q) => $q->whereHas('user', function ($u) use ($request) {
+                $term = trim((string) $request->q);
+                PortableQuery::whereContains($u, 'name', $term);
+                PortableQuery::orWhereContains($u, 'email', $term);
+            }))
             ->when($request->filled('status'), fn ($q) => $q->where('verification_status', $request->status))
             ->latest()->paginate(25)->withQueryString();
 

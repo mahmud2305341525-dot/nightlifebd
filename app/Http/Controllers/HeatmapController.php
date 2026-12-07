@@ -59,7 +59,7 @@ class HeatmapController extends Controller
         $timeBucket = $bounds['time_bucket'] ?? null;
         $categoryFilter = $bounds['category'] ?? 'all';
 
-        $cacheKey = 'nightlife:api:heat:v'.PublicCatalogCache::heatmapVersion().':'.md5(json_encode([
+        $cacheKey = 'nightlife:api:heat:v'.PublicCatalogCache::heatmapVersion().':public:'.md5(json_encode([
             $bucket,
             $hour,
             $timeBucket,
@@ -81,7 +81,8 @@ class HeatmapController extends Controller
             $includeDarkSpots = in_array($categoryFilter, ['all', 'lighting'], true);
 
             if ($includeReports) {
-                $reportQuery = Report::verified()->whereNull('duplicate_of')->where('category', '!=', 'positive')
+                $reportQuery = Report::verified()->whereNull('duplicate_of')
+                    ->where(fn ($q) => $q->whereNull('category')->orWhere('category', '!=', 'positive'))
                     ->with(['user:id,trust_score', 'venue:id,lat,lng,area']);
 
                 if ($categoryFilter === 'lighting') {
@@ -112,7 +113,7 @@ class HeatmapController extends Controller
                 $reportQuery->limit($limit)
                     ->get(['id', 'venue_id', 'user_id', 'lat', 'lng', 'incident_time', 'severity', 'category', 'body'])
                     ->each(function (Report $r) use ($bucket, $timeBucket, &$points, &$incidents, &$feedItems) {
-                        $c = $r->coords();
+                        $c = $r->displayCoords();
                         if (! $c) {
                             return;
                         }
@@ -127,8 +128,8 @@ class HeatmapController extends Controller
                             $mult = $r->bucket() === $bucket ? 1.0 : 0.25;
                         }
 
-                        $lat = round($c[0], 5);
-                        $lng = round($c[1], 5);
+                        $lat = (float) $c[0];
+                        $lng = (float) $c[1];
 
                         $incidents[] = [
                             'lat' => $lat,
@@ -170,8 +171,8 @@ class HeatmapController extends Controller
                     default => 0.5,
                 };
                 $darkQuery->limit($limit)->get(['id', 'lat', 'lng', 'note', 'created_at'])->each(function ($d) use (&$points, &$darkSpots, &$feedItems, $darkIntensity) {
-                    $lat = round((float) $d->lat, 5);
-                    $lng = round((float) $d->lng, 5);
+                    $lat = round((float) $d->lat, 3);
+                    $lng = round((float) $d->lng, 3);
                     $darkSpots[] = ['lat' => $lat, 'lng' => $lng];
                     $points[] = [$lat, $lng, $darkIntensity];
 
@@ -343,7 +344,7 @@ class HeatmapController extends Controller
 
         $reports = Report::verified()
             ->whereNull('duplicate_of')
-            ->where('category', '!=', 'positive')
+            ->where(fn ($q) => $q->whereNull('category')->orWhere('category', '!=', 'positive'))
             ->with('venue:id,lat,lng,area')
             ->where(function ($query) use ($minLat, $maxLat, $minLng, $maxLng) {
                 $query->where(function ($q) use ($minLat, $maxLat, $minLng, $maxLng) {
@@ -367,11 +368,13 @@ class HeatmapController extends Controller
         $recentItems = [];
 
         foreach ($reports as $report) {
-            $coords = $report->coords();
-            if (! $coords) {
+            $display = $report->displayCoords();
+            if (! $display) {
                 continue;
             }
-            $dist = Geo::distance($lat, $lng, $coords[0], $coords[1]);
+            $displayLat = (float) $display[0];
+            $displayLng = (float) $display[1];
+            $dist = Geo::distance($lat, $lng, $displayLat, $displayLng);
             if ($dist <= $radiusM) {
                 $nearbyReports[] = $report;
                 $cat = $report->category ?: 'other';
@@ -384,8 +387,8 @@ class HeatmapController extends Controller
                     'category' => $cat,
                     'category_label' => Report::categoryLabel($cat),
                     'distance_m' => (int) round($dist),
-                    'lat' => round($coords[0], 5),
-                    'lng' => round($coords[1], 5),
+                    'lat' => $displayLat,
+                    'lng' => $displayLng,
                     'time_ago' => $report->incident_time?->diffForHumans() ?? '',
                 ];
             }
@@ -396,7 +399,9 @@ class HeatmapController extends Controller
             ->get(['id', 'lat', 'lng', 'note', 'created_at']);
         $darkSpotCount = 0;
         foreach ($darkSpots as $d) {
-            $dist = Geo::distance($lat, $lng, (float) $d->lat, (float) $d->lng);
+            $displayLat = round((float) $d->lat, 3);
+            $displayLng = round((float) $d->lng, 3);
+            $dist = Geo::distance($lat, $lng, $displayLat, $displayLng);
             if ($dist <= $radiusM) {
                 $darkSpotCount++;
                 $recentItems[] = [
@@ -405,8 +410,8 @@ class HeatmapController extends Controller
                     'category' => 'lighting',
                     'category_label' => __('Dark spot'),
                     'distance_m' => (int) round($dist),
-                    'lat' => round((float) $d->lat, 5),
-                    'lng' => round((float) $d->lng, 5),
+                    'lat' => $displayLat,
+                    'lng' => $displayLng,
                     'time_ago' => $d->created_at?->diffForHumans() ?? '',
                 ];
             }
@@ -554,7 +559,7 @@ class HeatmapController extends Controller
             ],
             'nearest_haven' => $nearestHaven,
             'recent_items' => $recentItems,
-        ]);
+        ], 200, ['Cache-Control' => 'public, max-age=30']);
     }
 
     /** Live incident feed — verified reports for dashboard & clients. */
@@ -571,7 +576,7 @@ class HeatmapController extends Controller
 
         $hours = (int) ($data['hours'] ?? 2);
         $limit = (int) ($data['limit'] ?? 20);
-        $cacheKey = 'nightlife:api:feed:v'.PublicCatalogCache::heatmapVersion().':'.md5(json_encode([
+        $cacheKey = 'nightlife:api:feed:v'.PublicCatalogCache::heatmapVersion().':public:'.md5(json_encode([
             $data['north'] ?? null,
             $data['south'] ?? null,
             $data['east'] ?? null,
@@ -585,7 +590,7 @@ class HeatmapController extends Controller
 
             $reports = Report::verified()
                 ->whereNull('duplicate_of')
-                ->where('category', '!=', 'positive')
+                ->where(fn ($q) => $q->whereNull('category')->orWhere('category', '!=', 'positive'))
                 ->where('incident_time', '>=', $since)
                 ->with(['venue:id,name,area'])
                 ->when(isset($data['north'], $data['south'], $data['east'], $data['west']), function ($query) use ($data) {
@@ -631,7 +636,7 @@ class HeatmapController extends Controller
     {
         $reports = Report::verified()
             ->whereNull('duplicate_of')
-            ->where('category', '!=', 'positive')
+            ->where(fn ($q) => $q->whereNull('category')->orWhere('category', '!=', 'positive'))
             ->with('venue:id,lat,lng')
             ->limit(400)
             ->get(['id', 'venue_id', 'lat', 'lng', 'severity']);

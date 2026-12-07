@@ -16,6 +16,16 @@ class VendorDemoSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new \RuntimeException('Vendor demo seeding is forbidden in the production environment.');
+        }
+
+        if (! config('nightlife.demo_enabled')) {
+            $this->command?->error('Vendor demo seeding is disabled. Set NIGHTLIFE_DEMO_ENABLED=true to enable it explicitly.');
+
+            return;
+        }
+
         $vendorRole = Role::findOrCreate('vendor');
 
         $demoSpecs = [

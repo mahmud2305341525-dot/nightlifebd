@@ -9,6 +9,7 @@
 @endphp
 <script>
     window.NLSOS = {
+        user_id: @json(auth()->id()),
         user: @json(auth()->user()->name),
         contacts: @json($sosContacts),
         endpoint: @json(route('sos.trigger')),

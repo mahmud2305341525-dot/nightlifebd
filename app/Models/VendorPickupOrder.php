@@ -32,7 +32,7 @@ class VendorPickupOrder extends Model
 
     public function vendorProfile(): BelongsTo
     {
-        return $this->belongsTo(VendorProfile::class);
+        return $this->belongsTo(VendorProfile::class)->withTrashed();
     }
 
     public function user(): BelongsTo

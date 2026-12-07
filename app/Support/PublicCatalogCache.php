@@ -171,6 +171,21 @@ final class PublicCatalogCache
         Cache::forget(self::SAFE_HAVENS_KEY);
     }
 
+    public static function forgetAll(): void
+    {
+        Cache::forget(self::WELCOME_STATS_KEY);
+        Cache::forget(self::VENUE_AREAS_KEY);
+        Cache::forget(self::EVENT_AREAS_KEY);
+        Cache::forget(self::PUBLIC_VENUES_KEY);
+        Cache::forget(self::ROUTE_DROPDOWN_VENUES_KEY.':100');
+        Cache::forget(self::REPORTING_VENUES_KEY);
+        Cache::forget(self::SAFE_HAVENS_KEY);
+        foreach (TimeBucket::ALL as $bucket) {
+            Cache::forget(self::cautionKey($bucket));
+        }
+        self::forgetHeatmap();
+    }
+
     private static function cautionKey(string $bucket): string
     {
         return 'nightlife:catalog:caution_venues:'.$bucket;

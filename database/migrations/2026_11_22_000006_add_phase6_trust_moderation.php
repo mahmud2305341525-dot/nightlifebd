@@ -41,6 +41,16 @@ return new class extends Migration
     {
         Schema::dropIfExists('takedown_requests');
         Schema::dropIfExists('report_appeals');
-        Schema::table('reports', fn (Blueprint $table) => $table->dropColumn(['assigned_to', 'moderator_due_at']));
+        Schema::table('reports', function (Blueprint $table) {
+            if (Schema::hasColumn('reports', 'assigned_to')) {
+                $table->dropConstrainedForeignId('assigned_to');
+            }
+            if (Schema::hasIndex('reports', 'reports_moderator_due_at_index')) {
+                $table->dropIndex('reports_moderator_due_at_index');
+            }
+            if (Schema::hasColumn('reports', 'moderator_due_at')) {
+                $table->dropColumn('moderator_due_at');
+            }
+        });
     }
 };

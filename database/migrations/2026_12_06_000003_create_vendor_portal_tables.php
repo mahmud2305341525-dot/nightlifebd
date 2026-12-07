@@ -66,8 +66,8 @@ return new class extends Migration
             $table->string('title', 120);
             $table->string('description', 255)->nullable();
             $table->string('discount_label', 60);
-            $table->timestamp('starts_at');
-            $table->timestamp('ends_at');
+            $table->dateTime('starts_at');
+            $table->dateTime('ends_at');
             $table->unsignedInteger('max_claims')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestamps();

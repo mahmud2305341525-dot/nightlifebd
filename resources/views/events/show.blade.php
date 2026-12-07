@@ -63,7 +63,7 @@
                         </span>
                         <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">
                             <span>Organized by: </span>
-                            <strong class="text-slate-800 dark:text-slate-200">{{ $event->organizer->name }}</strong>
+                            <strong class="text-slate-800 dark:text-slate-200">{{ $event->organizer?->name ?? __('Event Organizer') }}</strong>
                         </div>
                     </div>
 
@@ -131,7 +131,7 @@
                             @if ($event->lat && $event->lng)
                                 <button type="button"
                                         id="btn-find-safe-routes"
-                                        onclick="activateConcertSafeRoutes()"
+                                        data-activate-concert-routes
                                         class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white rounded-xl text-xs font-bold shadow-sm transition flex items-center gap-1.5 shrink-0 justify-center cursor-pointer">
                                     <span>🛣️</span>
                                     <span>{{ __('Find Safe Routes Here') }}</span>
@@ -162,7 +162,7 @@
                             <span>🛡️ {{ __('Safety is verified by on-site event staff and security personnel.') }}</span>
                             @if ($event->lat && $event->lng)
                                 <button type="button"
-                                        onclick="activateConcertSafeRoutes()"
+                                        data-activate-concert-routes
                                         class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline text-xs flex items-center gap-1 cursor-pointer">
                                     <span>{{ __('Find Safe Routes Here') }}</span> →
                                     <span class="sr-only">{{ __('Plan Safe Route') }}</span>
@@ -431,8 +431,19 @@
             function initConcertMap() {
                 if (cMap) return;
                 cMap = NL.map('c-map', [eventDest.lat, eventDest.lng], 13);
+                const eventPopup = document.createElement('div');
+                const eventPopupTitle = document.createElement('strong');
+                eventPopupTitle.textContent = String(eventDest.name || '');
+                eventPopup.appendChild(eventPopupTitle);
+                if (eventDest.address) {
+                    eventPopup.appendChild(document.createElement('br'));
+                    const eventPopupAddr = document.createElement('span');
+                    eventPopupAddr.className = 'text-xs text-slate-300';
+                    eventPopupAddr.textContent = String(eventDest.address);
+                    eventPopup.appendChild(eventPopupAddr);
+                }
                 cmB = L.marker(cB, { icon: NL.destPin(eventDest.name) }).addTo(cMap)
-                    .bindPopup(`<strong>${NL.esc(eventDest.name)}</strong><br><span class="text-xs text-slate-300">${NL.esc(eventDest.address)}</span>`);
+                    .bindPopup(eventPopup);
 
                 cMap.on('click', e => {
                     if (cPicking === 'A') {
@@ -501,9 +512,8 @@
                 const buildCard = (key, obj, color, emoji) => {
                     if (!obj) return '';
                     return `<div class="c-pareto-card bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm border-l-4 p-3.5 cursor-pointer transition-all hover:shadow-md"
-                                data-key="${key}"
-                                style="border-left-color:${color}"
-                                onclick="highlightConcertRoute('${key}')">
+                                data-key="${NL.esc(key)}"
+                                style="border-left-color:${color}">
                         <div class="flex justify-between items-start mb-2">
                             <div class="flex items-center gap-2">
                                 <span class="text-base">${emoji}</span>
@@ -539,9 +549,18 @@
                     </div>`;
                 }
 
-                if (resultsEl) resultsEl.innerHTML = cardsHTML;
+                if (resultsEl) {
+                    resultsEl.innerHTML = cardsHTML;
+                    resultsEl.querySelectorAll('.c-pareto-card').forEach(card => {
+                        card.addEventListener('click', () => highlightConcertRoute(card.dataset.key));
+                    });
+                }
                 highlightConcertRoute('safest');
             }
+
+            document.querySelectorAll('[data-activate-concert-routes]').forEach(btn => {
+                btn.addEventListener('click', activateConcertSafeRoutes);
+            });
 
             function activateConcertSafeRoutes() {
                 const el = document.getElementById('concert-safe-routes');

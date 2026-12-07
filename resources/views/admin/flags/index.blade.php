@@ -40,14 +40,18 @@
 
                 {{-- The Reported Content --}}
                 <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
-                    <div class="flex justify-between font-semibold text-slate-700 dark:text-slate-300">
-                        <span>Report #{{ $flag->report->id }} · {{ $flag->report->venue?->name ?? 'Map location' }} · Author: {{ $flag->report->user?->name ?? 'Anonymous' }}</span>
-                        <span class="text-slate-400 dark:text-slate-500">{{ $flag->report->incident_time?->format('d M Y, h:i A') }}</span>
-                    </div>
-                    <p class="text-slate-800 dark:text-slate-200">{{ $flag->report->body }}</p>
-                    <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                        Status: <span class="font-semibold">{{ ucfirst($flag->report->status) }}</span> · Category: {{ $flag->report->category ?? '-' }} · Severity: {{ $flag->report->severity ?? '-' }}/5
-                    </div>
+                    @if ($flag->report)
+                        <div class="flex justify-between font-semibold text-slate-700 dark:text-slate-300">
+                            <span>Report #{{ $flag->report->id }} · {{ $flag->report->venue?->name ?? 'Map location' }} · Author: {{ $flag->report->user?->name ?? 'Anonymous' }}</span>
+                            <span class="text-slate-400 dark:text-slate-500">{{ $flag->report->incident_time?->format('d M Y, h:i A') }}</span>
+                        </div>
+                        <p class="text-slate-800 dark:text-slate-200">{{ $flag->report->body }}</p>
+                        <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                            Status: <span class="font-semibold">{{ ucfirst($flag->report->status) }}</span>@if ($flag->report->trashed()) <span class="text-red-500 font-semibold">({{ __('Deleted') }})</span>@endif · Category: {{ $flag->report->category ?? '-' }} · Severity: {{ $flag->report->severity ?? '-' }}/5
+                        </div>
+                    @else
+                        <div class="text-slate-500 dark:text-slate-400 italic">{{ __('Associated report has been permanently removed.') }}</div>
+                    @endif
                 </div>
 
                 {{-- Moderation Actions --}}

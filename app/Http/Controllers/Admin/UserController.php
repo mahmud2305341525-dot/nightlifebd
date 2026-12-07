@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\StaffAuthorizationService;
+use App\Support\PortableQuery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -19,8 +20,10 @@ class UserController extends Controller
     {
         $users = User::with('roles')
             ->withCount('reports')
-            ->when($request->filled('q'), fn ($q) => $q->where(function ($q) use ($request) {
-                $q->where('name', 'like', '%'.$request->q.'%')->orWhere('email', 'like', '%'.$request->q.'%');
+            ->when($request->filled('q'), fn ($q) => $q->where(function ($sub) use ($request) {
+                $term = trim((string) $request->q);
+                PortableQuery::whereContains($sub, 'name', $term);
+                PortableQuery::orWhereContains($sub, 'email', $term);
             }))
             ->when($request->filled('role'), fn ($q) => $q->role($request->string('role')))
             ->when($request->filled('banned'), fn ($q) => $q->where('is_banned', $request->boolean('banned')))

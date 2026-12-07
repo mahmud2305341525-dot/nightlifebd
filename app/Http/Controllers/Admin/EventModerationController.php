@@ -151,7 +151,7 @@ class EventModerationController extends Controller
 
         $booking = EventBooking::where('qr_token', $code)
             ->orWhere('booking_reference', $code)
-            ->with(['event', 'ticketTier', 'user'])
+            ->with(['event', 'ticketTier', 'user', 'checkedInByUser'])
             ->first();
 
         if (! $booking) {
@@ -203,7 +203,7 @@ class EventModerationController extends Controller
             ]);
 
         if ($updated === 0) {
-            $freshBooking = $booking->fresh();
+            $freshBooking = $booking->fresh(['checkedInByUser']);
             if ($freshBooking->isCheckedIn()) {
                 return response()->json([
                     'success' => false,
@@ -257,7 +257,7 @@ class EventModerationController extends Controller
             ], 404);
         }
 
-        if (in_array($booth->status, ['pending', 'rejected', 'cancelled'], true) || ($booth->status === 'approved' && $booth->fee_bdt > 0)) {
+        if (! $booth->hasRealSettlement()) {
             return response()->json([
                 'success' => false,
                 'message' => __('Booth fee not settled or booth application not approved.'),

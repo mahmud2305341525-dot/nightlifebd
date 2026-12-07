@@ -107,7 +107,7 @@ class Phase1RealDataPipelineTest extends TestCase
                 'phone' => '01700000000',
                 'email' => 'owner@example.com',
                 'note' => 'I operate this venue.',
-                'evidence' => UploadedFile::fake()->create('evidence.pdf', 100, 'application/pdf'),
+                'evidence' => UploadedFile::fake()->createWithContent('evidence.pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"),
             ])
             ->assertSessionHas('status');
 

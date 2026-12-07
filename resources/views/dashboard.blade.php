@@ -278,6 +278,9 @@
 
             @forelse ($newsAdvisories ?? [] as $news)
                 <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    @php
+                        $safeNewsUrl = \App\Support\SafeUrl::httpUrl($news->source_url);
+                    @endphp
                     <div class="min-w-0 space-y-1">
                         <div class="flex flex-wrap items-center gap-2 text-xs">
                             <span class="font-semibold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300">{{ \App\Models\NewsIncident::categoryLabel($news->category) }}</span>
@@ -286,16 +289,22 @@
                             @endif
                             <span class="text-slate-400 dark:text-slate-500">{{ $news->source_name }} · {{ $news->published_at?->diffForHumans() }}</span>
                         </div>
-                        <a href="{{ $news->source_url }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline block truncate">
-                            {{ $news->title }}
-                        </a>
+                        @if ($safeNewsUrl)
+                            <a href="{{ $safeNewsUrl }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline block truncate">
+                                {{ $news->title }}
+                            </a>
+                        @else
+                            <span class="font-semibold text-slate-900 dark:text-slate-100 block truncate">{{ $news->title }}</span>
+                        @endif
                         @if ($news->summary)
                             <p class="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{{ $news->summary }}</p>
                         @endif
                     </div>
-                    <a href="{{ $news->source_url }}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800">
-                        {{ __('Source') }} ↗
-                    </a>
+                    @if ($safeNewsUrl)
+                        <a href="{{ $safeNewsUrl }}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800">
+                            {{ __('Source') }} ↗
+                        </a>
+                    @endif
                 </div>
             @empty
                 <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('No active news advisories cached yet.') }}</p>
@@ -322,7 +331,7 @@
 
     @push('scripts')
     <script>
-        const catIcon = { theft:'🦹', harassment:'😤', fighting:'🥊', poor_lighting:'🌑', positive:'💚', other:'⚠️' };
+        const catIcon = { harassment:'😤', theft:'🦹', violence:'🥊', dark_road:'🌑', overcharging:'💸', positive:'💚', other:'⚠️' };
         const catLabel = @json(\App\Models\Report::CATEGORIES ?? []);
         let prevCount = 0;
 
@@ -336,16 +345,16 @@
                 // New reports badge
                 if (prevCount > 0 && data.length > prevCount) {
                     const diff = data.length - prevCount;
-                    badge.textContent = '+' + diff + ' {{ __('new') }}';
+                    badge.textContent = '+' + diff + ' ' + @json(__('new'));
                     badge.classList.remove('hidden');
                     setTimeout(() => badge.classList.add('hidden'), 8000);
                 }
                 prevCount = data.length;
 
-                document.getElementById('feed-time').textContent = '{{ __('Updated') }} ' + new Date().toLocaleTimeString('en-BD', { hour:'2-digit', minute:'2-digit' });
+                document.getElementById('feed-time').textContent = @json(__('Updated')) + ' ' + new Date().toLocaleTimeString('en-BD', { hour:'2-digit', minute:'2-digit' });
 
                 if (!data.length) {
-                    list.innerHTML = '<p class="text-sm text-slate-500 dark:text-slate-400 py-3 text-center">{{ __('No verified incident reports in the last 2 hours. No reports does not guarantee safety.') }}</p>';
+                    list.innerHTML = `<p class="text-sm text-slate-500 dark:text-slate-400 py-3 text-center">${NL.esc(@json(__('No verified incident reports in the last 2 hours. No reports does not guarantee safety.')))}</p>`;
                     return;
                 }
 
@@ -359,7 +368,7 @@
                             </div>
                             <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                 ${r.venue_name ? '📍 ' + NL.esc(r.venue_name) + ' · ' : ''}${NL.esc(r.area || '')}
-                                ${r.severity > 3 ? '<span class="ml-1 text-red-600 dark:text-red-400 font-semibold">⬆ {{ __('High severity') }}</span>' : ''}
+                                ${r.severity > 3 ? `<span class="ml-1 text-red-600 dark:text-red-400 font-semibold">⬆ ${NL.esc(@json(__('High severity')))}</span>` : ''}
                             </div>
                             <p class="text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">${NL.esc(r.body)}</p>
                         </div>

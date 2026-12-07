@@ -3,11 +3,12 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Vendor\Concerns\ResolvesVendorProfile;
 use App\Models\Event;
 use App\Models\VendorDealClaim;
-use App\Models\VendorPickupOrder;
 use App\Models\VendorProfile;
 use App\Support\Geo;
+use App\Support\PortableQuery;
 use App\Support\PublicCatalogCache;
 use App\Support\SimpleQrSvg;
 use Illuminate\Http\JsonResponse;
@@ -18,23 +19,44 @@ use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
+    use ResolvesVendorProfile;
+
     public function index(Request $request): View
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
-        $availableMenuCount = $profile->menuItems()->where('is_available', true)->count();
-        $totalMenuCount = $profile->menuItems()->count();
+        $menuStats = $profile->menuItems()
+            ->toBase()
+            ->reorder()
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(CASE WHEN '.PortableQuery::isTrue('is_available', $profile->getConnection()).' THEN 1 ELSE 0 END), 0) as available_count')
+            ->first();
+        $totalMenuCount = (int) ($menuStats->total_count ?? 0);
+        $availableMenuCount = (int) ($menuStats->available_count ?? 0);
+
         $activeDealsCount = $profile->deals()->activeNow()->count();
         $redeemedDealsCount = VendorDealClaim::whereHas('deal', fn ($q) => $q->where('vendor_profile_id', $profile->id))
             ->where('status', 'redeemed')
             ->count();
         $boothsApprovedOrPaid = $profile->booths()->whereIn('status', ['approved', 'paid'])->count();
-        $activeQueueCount = $profile->pickupOrders()->whereIn('status', VendorPickupOrder::ACTIVE_STATUSES)->count();
-        $avgHygiene = $profile->averageHygieneRating();
-        $avgSafety = $profile->averageSafetyRating();
-        $reviewCount = $profile->reviews()->count();
+
+        $pickupStats = $profile->pickupOrders()
+            ->toBase()
+            ->selectRaw("COALESCE(SUM(CASE WHEN status IN ('queued', 'preparing', 'ready') THEN 1 ELSE 0 END), 0) as active_count, COALESCE(SUM(CASE WHEN status IN ('queued', 'preparing') THEN 1 ELSE 0 END), 0) as badge_count")
+            ->first();
+        $activeQueueCount = (int) ($pickupStats->active_count ?? 0);
+        $queueBadgeCount = (int) ($pickupStats->badge_count ?? 0);
+
+        $reviewStats = $profile->reviews()
+            ->toBase()
+            ->selectRaw('COUNT(*) as review_count, AVG(hygiene_rating) as avg_hygiene, AVG(safety_rating) as avg_safety')
+            ->first();
+        $reviewCount = (int) ($reviewStats->review_count ?? 0);
+        $avgHygiene = $reviewStats?->avg_hygiene !== null ? round((float) $reviewStats->avg_hygiene, 1) : null;
+        $avgSafety = $reviewStats?->avg_safety !== null ? round((float) $reviewStats->avg_safety, 1) : null;
 
         $recentFeedback = $profile->reviews()->with('user:id,name')->latest()->limit(5)->get();
+
+        view()->share('vendorQueueBadgeCount', $queueBadgeCount);
 
         return view('vendor.dashboard', [
             'profile' => $profile,
@@ -58,7 +80,7 @@ class DashboardController extends Controller
 
     public function live(Request $request): View
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $presetCoords = VendorProfile::DHAKA_PRESETS[$profile->service_area] ?? null;
         $refLat = (float) ($profile->live_lat ?? ($presetCoords['lat'] ?? 23.7809));
@@ -112,7 +134,7 @@ class DashboardController extends Controller
 
     public function startLive(Request $request): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $validated = $request->validate([
             'preset_area' => ['nullable', 'string', Rule::in(array_keys(VendorProfile::DHAKA_PRESETS))],
@@ -173,7 +195,7 @@ class DashboardController extends Controller
 
     public function updateLiveStatus(Request $request): RedirectResponse|JsonResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $validated = $request->validate([
             'prep_time_minutes' => ['sometimes', 'nullable', 'integer', 'between:1,120'],
@@ -211,7 +233,7 @@ class DashboardController extends Controller
 
     public function counterKit(Request $request): View
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
         $publicUrl = route('vendors.show', $profile);
 
         return view('vendor.counter-kit', [
@@ -223,7 +245,7 @@ class DashboardController extends Controller
 
     public function stopLive(Request $request): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $profile->update([
             'is_live' => false,
@@ -237,15 +259,19 @@ class DashboardController extends Controller
 
     public function feedback(Request $request): View
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $reviews = $profile->reviews()->with('user:id,name')->latest()->paginate(20);
+        $reviewStats = $profile->reviews()
+            ->toBase()
+            ->selectRaw('AVG(hygiene_rating) as avg_hygiene, AVG(safety_rating) as avg_safety')
+            ->first();
 
         return view('vendor.feedback', [
             'profile' => $profile,
             'reviews' => $reviews,
-            'avgHygiene' => $profile->averageHygieneRating(),
-            'avgSafety' => $profile->averageSafetyRating(),
+            'avgHygiene' => $reviewStats?->avg_hygiene !== null ? round((float) $reviewStats->avg_hygiene, 1) : null,
+            'avgSafety' => $reviewStats?->avg_safety !== null ? round((float) $reviewStats->avg_safety, 1) : null,
         ]);
     }
 }

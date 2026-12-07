@@ -19,7 +19,9 @@ class EnsureApprovedVendor
             abort(403, __('Your vendor account has been suspended by a moderator.'));
         }
 
-        $profile = $user->vendorProfile()->first();
+        $profile = $user->relationLoaded('vendorProfile')
+            ? $user->getRelation('vendorProfile')
+            : $user->vendorProfile()->first();
         if (! $profile || $profile->verification_status !== 'approved') {
             if ($request->expectsJson() || $request->is('api/*')) {
                 abort(403, __('Your vendor stall profile is awaiting approval or has been restricted.'));
@@ -27,6 +29,8 @@ class EnsureApprovedVendor
 
             return redirect()->route('vendor.status');
         }
+
+        $user->setRelation('vendorProfile', $profile);
 
         if (! $user->hasVerifiedEmail()) {
             return $request->expectsJson()

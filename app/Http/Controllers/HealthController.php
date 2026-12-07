@@ -157,11 +157,12 @@ class HealthController extends Controller
             }
 
             $routingDriver = config('nightlife.routing_driver');
+            $orsDirectionsUrl = rtrim((string) config('services.ors.directions_url', 'https://api.heigit.org/openrouteservice/v2/directions'), '/');
             if ($routingDriver === 'ors' && filled(config('services.ors.key'))) {
                 try {
                     $route = Http::timeout(4)
                         ->withHeaders(['Authorization' => config('services.ors.key'), 'Content-Type' => 'application/json'])
-                        ->post('https://api.openrouteservice.org/v2/directions/driving-car/geojson', [
+                        ->post($orsDirectionsUrl.'/driving-car/geojson', [
                             'coordinates' => [[90.4125, 23.7806], [90.4140, 23.7820]],
                         ]);
                     $out['routing'] = $route->successful() ? 'ok' : 'provider_failure';

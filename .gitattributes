@@ -18,3 +18,8 @@ CHANGELOG.md export-ignore
 /vendor export-ignore
 /storage/framework/views export-ignore
 /public/build export-ignore
+/RUN_APP.bat export-ignore
+/RESET_DEMO_DATA.bat export-ignore
+/nightlifebd export-ignore
+/e2e export-ignore
+/playwright.config.mjs export-ignore

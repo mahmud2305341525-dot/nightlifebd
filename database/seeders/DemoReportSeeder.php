@@ -18,6 +18,16 @@ class DemoReportSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new \RuntimeException('Demo report seeding is forbidden in the production environment.');
+        }
+
+        if (! config('nightlife.demo_enabled')) {
+            $this->command?->error('Demo report seeding is disabled. Set NIGHTLIFE_DEMO_ENABLED=true to enable it explicitly.');
+
+            return;
+        }
+
         if (Report::where('analysis_source', 'seed')->exists()) {
             $this->command?->info('Demo reports already seeded; skipping.');
 

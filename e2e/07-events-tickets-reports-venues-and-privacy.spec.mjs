@@ -23,7 +23,7 @@ test.describe('Event bookings, QR scanner, reports, venues, legal & privacy', ()
         ]);
         const bookingRef = page.url().split('/').pop();
         expect(bookingRef).toMatch(/^NL-EVT-/);
-        await expect(page.locator('#qr-canvas')).toBeVisible();
+        await expect(page.locator('#qr-container svg[aria-label="QR Code"]')).toBeVisible();
 
         // Confirm it appears on /my-bookings
         await page.goto('/my-bookings');

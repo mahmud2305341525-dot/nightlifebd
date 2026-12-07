@@ -186,6 +186,12 @@ Route::prefix('vendor')->name('vendor.')->group(function () {
     Route::post('/logout', [Vendor\VendorAuthController::class, 'logout'])->middleware('auth')->name('logout');
     Route::get('/status', [Vendor\VendorAuthController::class, 'status'])->middleware(['auth', 'not_banned', 'role:vendor'])->name('status');
 
+    Route::middleware(['auth', 'not_banned', 'role:vendor'])->prefix('privacy')->name('privacy.')->group(function () {
+        Route::get('/export', [DataPrivacyController::class, 'export'])->middleware('throttle:10,1,profile-export')->name('export');
+        Route::post('/export', [DataPrivacyController::class, 'export'])->middleware('throttle:10,1,profile-export')->name('export.confirmed');
+        Route::delete('/account', [Vendor\ProfileController::class, 'destroyAccount'])->name('destroy');
+    });
+
     Route::middleware(['auth', 'not_banned', 'role:vendor', 'vendor_approved', 'verified'])->group(function () {
         Route::get('/dashboard', [Vendor\DashboardController::class, 'index'])->name('dashboard');
         Route::get('/live', [Vendor\DashboardController::class, 'live'])->name('live');

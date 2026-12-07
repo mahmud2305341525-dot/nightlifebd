@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Vendor\Concerns\ResolvesVendorProfile;
 use App\Models\VendorMenuItem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -10,9 +11,11 @@ use Illuminate\View\View;
 
 class MenuController extends Controller
 {
+    use ResolvesVendorProfile;
+
     public function index(Request $request): View
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
         $items = $profile->menuItems()->get();
 
         return view('vendor.menu.index', [
@@ -23,7 +26,7 @@ class MenuController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -47,7 +50,7 @@ class MenuController extends Controller
 
     public function update(Request $request, VendorMenuItem $item): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
         abort_unless($item->vendor_profile_id === $profile->id, 403);
 
         $validated = $request->validate([
@@ -71,7 +74,7 @@ class MenuController extends Controller
 
     public function toggle(Request $request, VendorMenuItem $item): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
         abort_unless($item->vendor_profile_id === $profile->id, 403);
 
         $item->update(['is_available' => ! $item->is_available]);
@@ -81,7 +84,7 @@ class MenuController extends Controller
 
     public function destroy(Request $request, VendorMenuItem $item): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
         abort_unless($item->vendor_profile_id === $profile->id, 403);
 
         $item->delete();

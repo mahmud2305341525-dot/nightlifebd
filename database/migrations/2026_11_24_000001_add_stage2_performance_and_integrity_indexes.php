@@ -29,7 +29,13 @@ return new class extends Migration
             });
         }
 
-        Schema::table('event_notifications', function (Blueprint $table) {
+        $driver = Schema::getConnection()->getDriverName();
+        $isMySqlFamily = in_array($driver, ['mysql', 'mariadb'], true);
+
+        Schema::table('event_notifications', function (Blueprint $table) use ($isMySqlFamily) {
+            if ($isMySqlFamily && ! Schema::hasIndex('event_notifications', 'event_notifications_event_id_foreign')) {
+                $table->index('event_id', 'event_notifications_event_id_foreign');
+            }
             $table->dropUnique('event_notifications_event_id_user_id_unique');
         });
     }

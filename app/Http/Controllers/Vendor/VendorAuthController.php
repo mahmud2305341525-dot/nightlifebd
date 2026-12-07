@@ -94,6 +94,7 @@ class VendorAuthController extends Controller
         }
 
         $request->session()->regenerate();
+        $user->loadMissing('vendorProfile');
 
         $target = $user->vendorProfile?->verification_status === 'approved'
             ? 'vendor.dashboard'
@@ -122,6 +123,6 @@ class VendorAuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('vendor.login');
+        return redirect()->route('vendor.login')->with('nl_clear_client_pii', true);
     }
 }

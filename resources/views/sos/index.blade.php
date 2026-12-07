@@ -13,8 +13,7 @@
         <div class="flex justify-center py-2">
             <div class="relative">
                 <span class="absolute inset-0 rounded-full bg-red-400 opacity-50 animate-ping"></span>
-                <button type="button"
-                    onclick="window.NLSOS_TRIGGER && window.NLSOS_TRIGGER()"
+                <button type="button" id="sos-page-trigger"
                     class="relative w-44 h-44 rounded-full bg-red-600 hover:bg-red-500 active:scale-95 text-white text-4xl font-extrabold shadow-2xl ring-8 ring-red-200 dark:ring-red-950/60 transition-transform duration-150 select-none cursor-pointer"
                     style="touch-action:manipulation;-webkit-user-select:none;user-select:none"
                     title="{{ __('Hold 3 seconds or double-tap') }}">
@@ -39,7 +38,7 @@
                     </div>
                 </div>
             </div>
-            <button type="button" id="siren-btn" onclick="toggleEmergencySiren()"
+            <button type="button" id="siren-btn"
                 class="px-4 py-2.5 rounded-xl font-extrabold text-xs bg-white text-red-700 hover:bg-red-50 active:scale-95 transition shadow-md shrink-0">
                 🚨 {{ __('START SIREN') }}
             </button>
@@ -72,20 +71,23 @@
                         <div class="font-semibold text-sm text-slate-800 dark:text-slate-100">{{ $c->name }} <span class="text-xs text-slate-400 dark:text-slate-500 font-normal">· {{ $c->relation }}</span></div>
                         <div class="text-xs text-slate-500 dark:text-slate-400">📱 {{ $c->phone }}</div>
                     </div>
+                    @php
+                        $safePhoneUri = \App\Support\SafeUrl::phoneDigits($c->phone);
+                    @endphp
                     <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" onclick="sendWhatsAppSOS('{{ $c->phone }}', '{{ $c->name }}')"
+                        <button type="button" data-sos-wa data-phone="{{ $c->phone }}" data-name="{{ $c->name }}"
                             class="min-h-[44px] min-w-[44px] px-3.5 py-2 text-xs bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 rounded-lg font-semibold hover:bg-emerald-200 dark:hover:bg-emerald-900 transition inline-flex items-center justify-center gap-1 shadow-sm"
                             style="min-height: 44px; min-width: 44px;"
                             aria-label="{{ __('Send WhatsApp SOS to :name', ['name' => $c->name]) }}">
                             <span>💬</span> <span>WhatsApp</span>
                         </button>
-                        <a href="sms:{{ $c->phone }}"
+                        <a href="sms:{{ $safePhoneUri }}"
                             class="min-h-[44px] min-w-[44px] px-3.5 py-2 text-xs bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 rounded-lg font-semibold hover:bg-red-200 dark:hover:bg-red-900 transition inline-flex items-center justify-center shadow-sm"
                             style="min-height: 44px; min-width: 44px;"
                             aria-label="{{ __('Send SMS to :name', ['name' => $c->name]) }}">
                             SMS
                         </a>
-                        <a href="tel:{{ $c->phone }}"
+                        <a href="tel:{{ $safePhoneUri }}"
                             class="min-h-[44px] min-w-[44px] px-3 py-2 text-base bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-lg font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition inline-flex items-center justify-center shadow-sm"
                             style="min-height: 44px; min-width: 44px;"
                             aria-label="{{ __('Call :name', ['name' => $c->name]) }}">
@@ -102,7 +104,7 @@
             @endforelse
 
             {{-- Broadcast SOS via WhatsApp --}}
-            <button type="button" onclick="broadcastWhatsAppSOS()"
+            <button type="button" id="broadcast-wa-sos"
                 class="w-full min-h-[44px] mt-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-3 px-4 rounded-xl shadow transition inline-flex items-center justify-center gap-2"
                 style="min-height: 44px;"
                 aria-label="{{ __('Broadcast SOS to WhatsApp family or group') }}">
@@ -182,30 +184,54 @@
             const clean = cleanBdPhone(phone);
             const msg = buildSOSMessage();
             const url = `https://wa.me/${clean}?text=${encodeURIComponent(msg)}`;
-            window.open(url, '_blank');
+            window.open(url, '_blank', 'noopener,noreferrer');
         }
 
         function broadcastWhatsAppSOS() {
             const msg = buildSOSMessage();
             const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
-            window.open(url, '_blank');
+            window.open(url, '_blank', 'noopener,noreferrer');
         }
 
         // --- Offline Safe Havens Cache & Fallback ---
         function renderHavens(items, isCached = false) {
+            havensList.textContent = '';
             if (!items || !items.length) {
-                havensList.textContent = '{{ __("No help points found nearby.") }}';
+                havensList.textContent = @json(__('No help points found nearby.'));
                 return;
             }
             const icons = { police: '👮', hospital: '🏥', pharmacy: '💊' };
-            havensList.innerHTML = items.slice(0, 5).map(h => {
-                const distKm = h.distance_m ? (h.distance_m / 1000).toFixed(1) : (h.d ? (h.d / 1000).toFixed(1) : '?');
-                const eta = h.eta_min ? ` · ~${h.eta_min} min` : '';
-                return `<div class="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800 last:border-0 text-xs">
-                    <span class="text-slate-800 dark:text-slate-200">${icons[h.type] || '📍'} <strong>${h.name}</strong> <span class="text-slate-400 capitalize">(${h.type})</span></span>
-                    <span class="text-slate-500 dark:text-slate-400 font-semibold">${distKm} km${eta}</span>
-                </div>`;
-            }).join('');
+            items.slice(0, 5).forEach(h => {
+                const distVal = Number(h.distance_m || h.d);
+                const distKm = Number.isFinite(distVal) ? (distVal / 1000).toFixed(1) : '?';
+                const etaVal = Number(h.eta_min);
+                const eta = Number.isFinite(etaVal) && etaVal > 0 ? ` · ~${Math.round(etaVal)} min` : '';
+
+                const row = document.createElement('div');
+                row.className = 'flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800 last:border-0 text-xs';
+
+                const left = document.createElement('span');
+                left.className = 'text-slate-800 dark:text-slate-200';
+                left.appendChild(document.createTextNode((icons[h.type] || '📍') + ' '));
+
+                const nameEl = document.createElement('strong');
+                nameEl.textContent = String(h.name || '');
+                left.appendChild(nameEl);
+                left.appendChild(document.createTextNode(' '));
+
+                const typeEl = document.createElement('span');
+                typeEl.className = 'text-slate-400 capitalize';
+                typeEl.textContent = `(${String(h.type || '')})`;
+                left.appendChild(typeEl);
+
+                const right = document.createElement('span');
+                right.className = 'text-slate-500 dark:text-slate-400 font-semibold';
+                right.textContent = `${distKm} km${eta}`;
+
+                row.appendChild(left);
+                row.appendChild(right);
+                havensList.appendChild(row);
+            });
             if (isCached && havenBadge) {
                 havenBadge.textContent = '⚡ Cached (Offline)';
             }
@@ -232,13 +258,13 @@
                                 const cached = JSON.parse(localStorage.getItem('nl_havens_cache') || '[]');
                                 renderHavens(cached, true);
                             } catch(e) {
-                                havensList.textContent = '{{ __("Could not load help points.") }}';
+                                havensList.textContent = @json(__('Could not load help points.'));
                             }
                         });
                 },
                 err => {
                     gpsIcon.textContent   = '❌';
-                    gpsStatus.textContent = '{{ __("Location unavailable. SOS will still alert contacts without map coordinates.") }}';
+                    gpsStatus.textContent = @json(__('Location unavailable. SOS will still alert contacts without map coordinates.'));
                     gpsStatus.classList.replace('text-slate-500', 'text-amber-700');
                     try {
                         const cached = JSON.parse(localStorage.getItem('nl_havens_cache') || '[]');
@@ -342,6 +368,15 @@
                 btn.className = 'px-4 py-2.5 rounded-xl font-extrabold text-xs bg-white text-red-700 hover:bg-red-50 transition shadow-md shrink-0';
             }
         }
+
+        document.getElementById('sos-page-trigger')?.addEventListener('click', () => {
+            if (window.NLSOS_TRIGGER) window.NLSOS_TRIGGER();
+        });
+        document.getElementById('siren-btn')?.addEventListener('click', toggleEmergencySiren);
+        document.getElementById('broadcast-wa-sos')?.addEventListener('click', broadcastWhatsAppSOS);
+        document.querySelectorAll('button[data-sos-wa]').forEach(btn => {
+            btn.addEventListener('click', () => sendWhatsAppSOS(btn.dataset.phone || '', btn.dataset.name || ''));
+        });
     </script>
     @endpush
 </x-app-layout>

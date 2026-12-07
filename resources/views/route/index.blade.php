@@ -288,8 +288,8 @@
                     </summary>
                     <ol class="divide-y divide-slate-100 dark:divide-slate-800 max-h-64 overflow-y-auto text-xs">
                         ${steps.map((s, i) => `
-                            <li class="px-4 py-2.5 flex items-start justify-between gap-3 ${s.lat != null ? 'cursor-pointer hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40' : ''}"
-                                ${s.lat != null ? `onclick="NL.focusStep(map, ${Number(s.lat)}, ${Number(s.lng)}, ${JSON.stringify(String(s.instruction || ''))}, layers)"` : ''}>
+                            <li class="px-4 py-2.5 flex items-start justify-between gap-3 ${s.lat != null ? 'route-step-btn cursor-pointer hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40' : ''}"
+                                ${s.lat != null ? `data-step-idx="${i}"` : ''}>
                                 <div class="flex items-start gap-2 min-w-0">
                                     <span class="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">${i + 1}</span>
                                     <span class="text-slate-700 dark:text-slate-200">${NL.esc(s.instruction)}</span>
@@ -299,6 +299,14 @@
                         `).join('')}
                     </ol>
                 </details>`;
+                container.querySelectorAll('.route-step-btn').forEach(itemEl => {
+                    itemEl.addEventListener('click', () => {
+                        const s = steps[parseInt(itemEl.dataset.stepIdx, 10)];
+                        if (s && s.lat != null) {
+                            NL.focusStep(map, Number(s.lat), Number(s.lng), String(s.instruction || ''), layers);
+                        }
+                    });
+                });
             }
 
             function highlightRoute(key) {
@@ -331,9 +339,8 @@
                 const buildCard = (key, obj, color, emoji) => {
                     if (!obj) return '';
                     return `<div class="pareto-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm border-l-4 p-4 cursor-pointer transition-all hover:shadow-md"
-                                data-key="${key}"
-                                style="border-left-color:${color}"
-                                onclick="highlightRoute('${key}')">
+                                data-key="${NL.esc(key)}"
+                                style="border-left-color:${color}">
                         <div class="flex justify-between items-start mb-2">
                             <div class="flex items-center gap-2">
                                 <span class="text-lg">${emoji}</span>
@@ -410,6 +417,9 @@
                 cardsHTML += `<div id="steps-drawer"></div>`;
                 cardsHTML += `<div class="text-xs text-slate-500 dark:text-slate-400 px-1">@lang('Routing by') ${NL.esc(d.source)}. @lang('Routes more than 30% longer than the fastest are never recommended.')</div>`;
                 res.innerHTML = cardsHTML;
+                res.querySelectorAll('.pareto-card').forEach(card => {
+                    card.addEventListener('click', () => highlightRoute(card.dataset.key));
+                });
 
                 // Highlight safest route by default
                 highlightRoute('safest');

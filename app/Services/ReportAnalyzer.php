@@ -22,7 +22,12 @@ class ReportAnalyzer
 
     public const PROMPT_VERSION = 'prompt-v2.1-shielded';
 
-    public function __construct(private GeminiService $gemini, private LocalAnalyzer $local) {}
+    private AiTaskService $ai;
+
+    public function __construct(private GeminiService $gemini, private LocalAnalyzer $local, ?AiTaskService $ai = null)
+    {
+        $this->ai = $ai ?? new AiTaskService($gemini);
+    }
 
     public function analyze(Report $report): Report
     {
@@ -129,7 +134,7 @@ OUTPUT JSON SCHEMA:
 </USER_REPORT>
 PROMPT;
 
-        $d = $this->gemini->json($prompt);
+        $d = $this->ai->json('report_triage', self::PROMPT_VERSION, $prompt, 300);
         if (! is_array($d) || ! isset($d['category'])) {
             return null;
         }
