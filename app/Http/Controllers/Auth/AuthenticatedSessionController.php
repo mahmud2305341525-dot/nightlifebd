@@ -30,11 +30,16 @@ class AuthenticatedSessionController extends Controller
 
         $user = Auth::user();
         if ($user->hasRole('vendor')) {
+            $user->loadMissing('vendorProfile');
             $target = $user->vendorProfile?->verification_status === 'approved'
                 ? 'vendor.dashboard'
                 : 'vendor.status';
 
             return redirect()->intended(route($target, absolute: false));
+        }
+
+        if ($user->hasRole('venue_partner')) {
+            $user->loadMissing('ownerProfile');
         }
 
         $target = $user->hasAnyRole(['super_admin', 'safety_admin'])
@@ -55,6 +60,6 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return redirect('/')->with('nl_clear_client_pii', true);
     }
 }

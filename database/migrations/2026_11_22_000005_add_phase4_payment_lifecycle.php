@@ -33,8 +33,23 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('payment_events');
-        Schema::table('event_bookings', fn (Blueprint $table) => $table->dropColumn([
-            'currency', 'idempotency_key', 'provider_reference', 'payment_expires_at', 'webhook_verified_at',
-        ]));
+        Schema::table('event_bookings', function (Blueprint $table) {
+            if (Schema::hasIndex('event_bookings', 'event_bookings_idempotency_key_unique')) {
+                $table->dropUnique('event_bookings_idempotency_key_unique');
+            }
+            if (Schema::hasIndex('event_bookings', 'event_bookings_provider_reference_index')) {
+                $table->dropIndex('event_bookings_provider_reference_index');
+            }
+            if (Schema::hasIndex('event_bookings', 'event_bookings_payment_expires_at_index')) {
+                $table->dropIndex('event_bookings_payment_expires_at_index');
+            }
+            $cols = array_values(array_filter(
+                ['currency', 'idempotency_key', 'provider_reference', 'payment_expires_at', 'webhook_verified_at'],
+                fn ($c) => Schema::hasColumn('event_bookings', $c)
+            ));
+            if ($cols !== []) {
+                $table->dropColumn($cols);
+            }
+        });
     }
 };

@@ -15,6 +15,9 @@ class VerifyEmailController extends Controller
     public function __invoke(EmailVerificationRequest $request): RedirectResponse
     {
         $user = $request->user();
+        if ($user->hasRole('vendor')) {
+            $user->loadMissing('vendorProfile');
+        }
         $targetRoute = $user->hasRole('vendor')
             ? ($user->vendorProfile?->verification_status === 'approved' ? 'vendor.dashboard' : 'vendor.status')
             : 'dashboard';

@@ -60,5 +60,15 @@
                 {{ $slot }}
             </main>
         </div>
+        @if (session('nl_clear_client_pii'))
+            <script>
+                ['nl_emergency', 'nl_sos_last', 'nl_sos_queue', 'nl_havens_cache'].forEach(key => {
+                    try { localStorage.removeItem(key); } catch (e) {}
+                });
+                if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                    try { navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_USER_CACHE' }); } catch (e) {}
+                }
+            </script>
+        @endif
     </body>
 </html>

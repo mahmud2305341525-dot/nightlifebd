@@ -135,8 +135,9 @@ class Report extends Model
     }
 
     /**
-     * Privacy Protection: Fuzz coordinates to ~110m (3 decimal places) for public display
-     * on standalone reports older than 48h to prevent pinpointing exact home addresses of victims.
+     * Privacy Protection: Coarsen standalone (non-venue) incident coordinates to
+     * 3 decimal places (~110m privacy grid) for public display to avoid pinpointing
+     * exact victim/reporter locations, while rounding venue-linked reports to 4 decimals (~11m).
      */
     public function displayCoords(): ?array
     {
@@ -145,11 +146,11 @@ class Report extends Model
             return null;
         }
 
-        if (! $this->venue_id && $this->incident_time && $this->incident_time->diffInHours(now()) > 48) {
-            return [round($c[0], 3), round($c[1], 3)];
+        if (! $this->venue_id) {
+            return [round((float) $c[0], 3), round((float) $c[1], 3)];
         }
 
-        return [round($c[0], 5), round($c[1], 5)];
+        return [round((float) $c[0], 4), round((float) $c[1], 4)];
     }
 
     public static function categoryLabel(?string $c): string

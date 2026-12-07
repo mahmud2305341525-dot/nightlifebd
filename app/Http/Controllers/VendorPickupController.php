@@ -95,52 +95,74 @@ class VendorPickupController extends Controller
             ]);
         }
 
-        $menuItems = VendorMenuItem::where('vendor_profile_id', $vendor->id)
-            ->whereIn('id', array_keys($quantities))
-            ->get()
-            ->keyBy('id');
+        $orderOrError = DB::transaction(function () use ($vendor, $request, $quantities, $validated) {
+            $lockedVendor = VendorProfile::whereKey($vendor->id)->lockForUpdate()->firstOrFail();
 
-        if ($menuItems->count() !== count($quantities)) {
-            throw ValidationException::withMessages([
-                'items' => __('One or more selected items do not belong to this stall.'),
-            ]);
-        }
+            if ($lockedVendor->verification_status !== 'approved' || ! $lockedVendor->isCurrentlyLive()) {
+                return ['error' => __('This stall is currently offline and cannot accept pickup queue tokens.')];
+            }
 
-        $snapshot = [];
-        $totalBdt = 0;
-
-        foreach ($quantities as $itemId => $qty) {
-            $menuItem = $menuItems->get($itemId);
-            if (! $menuItem || ! $menuItem->is_available) {
+            if ($validated['payment_method'] === 'bangla_qr' && ! $lockedVendor->accepts_bangla_qr) {
                 throw ValidationException::withMessages([
-                    'items' => __('One or more selected menu items are currently sold out.'),
+                    'payment_method' => __('This stall is not currently accepting Bangla QR payments.'),
                 ]);
             }
 
-            $lineTotal = (int) $menuItem->price_bdt * $qty;
-            $totalBdt += $lineTotal;
-            $snapshot[] = [
-                'item_id' => $menuItem->id,
-                'name' => $menuItem->name,
-                'price_bdt' => (int) $menuItem->price_bdt,
-                'qty' => $qty,
-                'line_total_bdt' => $lineTotal,
-            ];
-        }
+            $menuItems = VendorMenuItem::where('vendor_profile_id', $lockedVendor->id)
+                ->whereIn('id', array_keys($quantities))
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
 
-        $order = DB::transaction(function () use ($vendor, $request, $snapshot, $totalBdt, $validated) {
-            return VendorPickupOrder::create([
-                'vendor_profile_id' => $vendor->id,
+            if ($menuItems->count() !== count($quantities)) {
+                throw ValidationException::withMessages([
+                    'items' => __('One or more selected items do not belong to this stall.'),
+                ]);
+            }
+
+            $snapshot = [];
+            $totalBdt = 0;
+
+            foreach ($quantities as $itemId => $qty) {
+                $menuItem = $menuItems->get($itemId);
+                if (! $menuItem || ! $menuItem->is_available) {
+                    throw ValidationException::withMessages([
+                        'items' => __('One or more selected menu items are currently sold out.'),
+                    ]);
+                }
+
+                $lineTotal = (int) $menuItem->price_bdt * $qty;
+                $totalBdt += $lineTotal;
+                $snapshot[] = [
+                    'item_id' => $menuItem->id,
+                    'name' => $menuItem->name,
+                    'price_bdt' => (int) $menuItem->price_bdt,
+                    'qty' => $qty,
+                    'line_total_bdt' => $lineTotal,
+                ];
+            }
+
+            $order = VendorPickupOrder::create([
+                'vendor_profile_id' => $lockedVendor->id,
                 'user_id' => $request->user()->id,
                 'token_code' => VendorPickupOrder::generateUniqueToken(),
                 'items_json' => $snapshot,
                 'total_bdt' => $totalBdt,
                 'payment_method' => $validated['payment_method'],
                 'status' => 'queued',
-                'estimated_minutes' => (int) ($vendor->prep_time_minutes ?? 10),
+                'estimated_minutes' => (int) ($lockedVendor->prep_time_minutes ?? 10),
                 'notes' => $validated['notes'] ?? null,
             ]);
-        });
+
+            return ['order' => $order];
+        }, 3);
+
+        if (isset($orderOrError['error'])) {
+            return back()->with('error', $orderOrError['error']);
+        }
+
+        /** @var VendorPickupOrder $order */
+        $order = $orderOrError['order'];
 
         return redirect()
             ->route('pickups.index')

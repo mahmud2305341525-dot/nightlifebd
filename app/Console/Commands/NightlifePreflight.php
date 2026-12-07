@@ -44,6 +44,17 @@ class NightlifePreflight extends Command
             'partner@test.com',
             'safety@test.com',
             'admin@test.com',
+            'vendor@nightlifebd.test',
+            'tandooritea@nightlifebd.test',
+            'bananivan@nightlifebd.test',
+            'olddhakachaap@nightlifebd.test',
+            'customer@nightlifebd.test',
+            'rafi@demo.test',
+            'nusrat@demo.test',
+            'tanvir@demo.test',
+            'mim@demo.test',
+            'sakib@demo.test',
+            'anika@demo.test',
         ];
         try {
             if (Schema::hasTable('users') && User::whereIn('email', $defaultDemoEmails)->exists()) {
@@ -66,6 +77,15 @@ class NightlifePreflight extends Command
         }
         if (config('queue.default') === 'sync') {
             $production ? $failures[] = 'QUEUE_CONNECTION=sync' : $warnings[] = 'QUEUE_CONNECTION=sync';
+        }
+        if (config('trustedproxy.proxies') === '*') {
+            $production ? $failures[] = 'TRUSTED_PROXIES is wildcard (*)' : $warnings[] = 'TRUSTED_PROXIES is wildcard (*)';
+        }
+        if ($production && ! config('session.encrypt')) {
+            $warnings[] = 'SESSION_ENCRYPT=false in production';
+        }
+        if ($production && ! config('session.secure')) {
+            $failures[] = 'SESSION_SECURE_COOKIE must be enabled in production HTTPS deployments';
         }
 
         try {

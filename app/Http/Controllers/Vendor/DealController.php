@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Vendor\Concerns\ResolvesVendorProfile;
 use App\Models\VendorDeal;
 use App\Models\VendorDealClaim;
 use Illuminate\Http\RedirectResponse;
@@ -12,9 +13,11 @@ use Illuminate\View\View;
 
 class DealController extends Controller
 {
+    use ResolvesVendorProfile;
+
     public function index(Request $request): View
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $deals = $profile->deals()
             ->withCount([
@@ -39,7 +42,7 @@ class DealController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:120'],
@@ -67,7 +70,7 @@ class DealController extends Controller
 
     public function toggle(Request $request, VendorDeal $deal): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
         abort_unless($deal->vendor_profile_id === $profile->id, 403);
 
         $deal->update(['is_active' => ! $deal->is_active]);
@@ -77,7 +80,7 @@ class DealController extends Controller
 
     public function redeem(Request $request): RedirectResponse
     {
-        $profile = $request->user()->vendorProfile()->firstOrFail();
+        $profile = $this->resolveVendorProfile($request);
 
         $validated = $request->validate([
             'claim_code' => ['required', 'string', 'max:24'],

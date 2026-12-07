@@ -6,6 +6,7 @@ use App\Models\VendorDeal;
 use App\Models\VendorDealClaim;
 use App\Models\VendorProfile;
 use App\Models\VendorReview;
+use App\Support\PortableQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,20 +38,20 @@ class VendorDirectoryController extends Controller
             $query->where('vendor_type', $filters['vendor_type']);
         }
 
-        if (! empty($filters['area'])) {
+        if (! empty($filters['area']) && trim((string) $filters['area']) !== '') {
             $area = trim((string) $filters['area']);
             $query->where(function ($q) use ($area) {
-                $q->where('service_area', $area)
-                    ->orWhere('live_area_label', 'like', '%'.$area.'%');
+                $q->where('service_area', $area);
+                PortableQuery::orWhereContains($q, 'live_area_label', $area);
             });
         }
 
-        if (! empty($filters['q'])) {
+        if (! empty($filters['q']) && trim((string) $filters['q']) !== '') {
             $term = trim((string) $filters['q']);
             $query->where(function ($q) use ($term) {
-                $q->where('stall_name', 'like', '%'.$term.'%')
-                    ->orWhere('service_area', 'like', '%'.$term.'%')
-                    ->orWhere('description', 'like', '%'.$term.'%');
+                PortableQuery::whereContains($q, 'stall_name', $term);
+                PortableQuery::orWhereContains($q, 'service_area', $term);
+                PortableQuery::orWhereContains($q, 'description', $term);
             });
         }
 

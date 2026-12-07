@@ -38,10 +38,17 @@
                     if (line) map.removeLayer(line);
                     line = L.polyline(d.path, { color: '#4f46e5' }).addTo(map);
                     if (first) { map.setView([d.lat, d.lng], 16); first = false; }
+                    const statusEl = document.getElementById('s');
                     if (d.is_stale) {
-                        document.getElementById('s').innerHTML = '<span style="color:#fbbf24;font-weight:bold">⚠️ Location stale (' + d.last_ping_at + ') — traveler may have lost connectivity</span> · link expires ' + d.expires_at;
+                        statusEl.textContent = '';
+                        const warnSpan = document.createElement('span');
+                        warnSpan.style.color = '#fbbf24';
+                        warnSpan.style.fontWeight = 'bold';
+                        warnSpan.textContent = '⚠️ Location stale (' + String(d.last_ping_at || '') + ') — traveler may have lost connectivity';
+                        statusEl.appendChild(warnSpan);
+                        statusEl.appendChild(document.createTextNode(' · link expires ' + String(d.expires_at || '')));
                     } else {
-                        document.getElementById('s').textContent = 'Last update ' + d.last_ping_at + ' · link expires ' + d.expires_at;
+                        statusEl.textContent = 'Last update ' + String(d.last_ping_at || '') + ' · link expires ' + String(d.expires_at || '');
                     }
                 }
             } catch (e) { document.getElementById('s').textContent = 'Connection problem, retrying...'; }

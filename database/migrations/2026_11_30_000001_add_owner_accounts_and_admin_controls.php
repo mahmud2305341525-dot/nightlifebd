@@ -45,8 +45,16 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('venues', function (Blueprint $table) {
-            $table->dropIndex(['owner_id', 'status']);
+        $driver = Schema::getConnection()->getDriverName();
+        $isMySqlFamily = in_array($driver, ['mysql', 'mariadb'], true);
+
+        Schema::table('venues', function (Blueprint $table) use ($isMySqlFamily) {
+            if ($isMySqlFamily && ! Schema::hasIndex('venues', 'venues_owner_id_foreign')) {
+                $table->index('owner_id', 'venues_owner_id_foreign');
+            }
+            if (Schema::hasIndex('venues', 'venues_owner_id_status_index')) {
+                $table->dropIndex(['owner_id', 'status']);
+            }
         });
         Schema::table('users', function (Blueprint $table) {
             $table->dropIndex(['admin_managed']);

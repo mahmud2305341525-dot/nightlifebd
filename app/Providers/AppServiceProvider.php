@@ -79,6 +79,26 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by('payment-webhook:'.$request->ip());
         });
 
+        RateLimiter::for('telegram-webhook', function (Request $request) {
+            return Limit::perMinute(120)->by('telegram-webhook:'.$request->ip());
+        });
+
+        RateLimiter::for('vendor-register', function (Request $request) {
+            return Limit::perMinute(10)->by('vendor-register:'.$request->ip());
+        });
+
+        RateLimiter::for('emergency-data', function (Request $request) {
+            $userKey = (string) ($request->user()?->id ?: $request->ip());
+
+            return Limit::perMinute(60)->by('emergency-data:'.$userKey.'|'.$request->ip());
+        });
+
+        RateLimiter::for('timer-action', function (Request $request) {
+            $userKey = (string) ($request->user()?->id ?: $request->ip());
+
+            return Limit::perMinute(30)->by('timer-action:'.$userKey.'|'.$request->ip());
+        });
+
         $invalidateVenues = fn () => DB::afterCommit(fn () => PublicCatalogCache::forgetVenues());
         Venue::saved($invalidateVenues);
         Venue::deleted($invalidateVenues);

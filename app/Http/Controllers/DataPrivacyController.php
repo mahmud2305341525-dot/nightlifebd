@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\ReportAppeal;
 use App\Models\ReportFlag;
 use App\Models\SosRequest;
+use App\Models\VendorPickupOrder;
 use App\Models\VenueClaim;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -29,6 +30,9 @@ class DataPrivacyController extends Controller
         }
 
         $ownerProfile = $user->ownerProfile()->first();
+        $vendorProfile = $user->vendorProfile()
+            ->with(['menuItems', 'deals', 'booths.event:id,title', 'pickupOrders' => fn ($q) => $q->orderBy('id')])
+            ->first();
 
         $data = [
             'export_metadata' => [
@@ -71,6 +75,65 @@ class DataPrivacyController extends Controller
                 'reviewed_at' => $ownerProfile->reviewed_at?->toIso8601String(),
                 'created_at' => $ownerProfile->created_at?->toIso8601String(),
             ] : null,
+            'vendor_profile' => $vendorProfile ? [
+                'id' => $vendorProfile->id,
+                'stall_name' => $vendorProfile->stall_name,
+                'vendor_type' => $vendorProfile->vendor_type,
+                'phone' => $vendorProfile->phone,
+                'service_area' => $vendorProfile->service_area,
+                'description' => $vendorProfile->description,
+                'verification_status' => $vendorProfile->verification_status,
+                'is_live' => (bool) $vendorProfile->is_live,
+                'prep_time_minutes' => (int) ($vendorProfile->prep_time_minutes ?? 10),
+                'accepts_bangla_qr' => (bool) $vendorProfile->accepts_bangla_qr,
+                'created_at' => $vendorProfile->created_at?->toIso8601String(),
+                'menu_items' => $vendorProfile->menuItems->map(fn ($item) => [
+                    'id' => $item->id,
+                    'name' => $item->name,
+                    'category' => $item->category,
+                    'price_bdt' => (int) $item->price_bdt,
+                    'is_available' => (bool) $item->is_available,
+                ])->values()->all(),
+                'deals' => $vendorProfile->deals->map(fn ($deal) => [
+                    'id' => $deal->id,
+                    'title' => $deal->title,
+                    'discount_label' => $deal->discount_label,
+                    'is_active' => (bool) $deal->is_active,
+                    'starts_at' => $deal->starts_at?->toIso8601String(),
+                    'ends_at' => $deal->ends_at?->toIso8601String(),
+                ])->values()->all(),
+                'event_booths' => $vendorProfile->booths->map(fn ($booth) => [
+                    'id' => $booth->id,
+                    'event_id' => $booth->event_id,
+                    'event_title' => $booth->event?->title,
+                    'booth_label' => $booth->booth_label,
+                    'fee_bdt' => (int) $booth->fee_bdt,
+                    'currency' => $booth->currency,
+                    'payment_status' => $booth->payment_status,
+                    'status' => $booth->status,
+                    'paid_at' => $booth->paid_at?->toIso8601String(),
+                ])->values()->all(),
+                'pickup_orders_received' => $vendorProfile->pickupOrders->map(fn ($order) => [
+                    'token_code' => $order->token_code,
+                    'total_bdt' => (int) $order->total_bdt,
+                    'payment_method' => $order->payment_method,
+                    'status' => $order->status,
+                    'created_at' => $order->created_at?->toIso8601String(),
+                ])->values()->all(),
+            ] : null,
+            'vendor_pickup_orders_placed' => VendorPickupOrder::query()
+                ->where('user_id', $user->id)
+                ->orderBy('id')
+                ->get(['id', 'vendor_profile_id', 'token_code', 'total_bdt', 'payment_method', 'status', 'created_at'])
+                ->map(fn ($order) => [
+                    'token_code' => $order->token_code,
+                    'vendor_profile_id' => $order->vendor_profile_id,
+                    'total_bdt' => (int) $order->total_bdt,
+                    'payment_method' => $order->payment_method,
+                    'status' => $order->status,
+                    'created_at' => $order->created_at?->toIso8601String(),
+                ])
+                ->toArray(),
             'emergency_contacts' => $user->emergencyContacts()
                 ->get(['name', 'phone', 'relation', 'email', 'verification_status', 'created_at'])
                 ->toArray(),
@@ -178,10 +241,12 @@ class DataPrivacyController extends Controller
 
         $tempPath = sprintf('private_exports/%d/%s.json', $user->id, Str::uuid());
 
+        $privateDisk = Storage::disk(config('filesystems.disks.private_uploads.driver') === 's3' ? 'private_uploads' : 'local');
+
         try {
-            Storage::disk('local')->put($tempPath, $json);
+            $privateDisk->put($tempPath, $json);
         } finally {
-            Storage::disk('local')->delete($tempPath);
+            $privateDisk->delete($tempPath);
         }
 
         AuditLog::record($user->id, 'user.data_exported', [

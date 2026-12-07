@@ -45,7 +45,7 @@ class Stage2PerformanceTest extends TestCase
                 'venue_id' => $venue->id,
                 'bucket' => 'night',
                 'score' => 4,
-                'badge' => 'verified_safe',
+                'badge' => 'safe',
                 'report_count' => 10,
             ]);
 

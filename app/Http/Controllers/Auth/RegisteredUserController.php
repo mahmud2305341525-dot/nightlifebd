@@ -48,6 +48,7 @@ class RegisteredUserController extends Controller
             $user = User::create([
                 'name' => $request->name,
                 'email' => $request->email,
+                'phone' => $accountType === 'venue_owner' ? $request->phone : null,
                 'password' => Hash::make($request->password),
             ]);
             // Pending venue owner applicants remain regular citizens until administrator approval.

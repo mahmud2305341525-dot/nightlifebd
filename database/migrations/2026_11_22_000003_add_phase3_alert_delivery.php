@@ -35,10 +35,29 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('trips', fn (Blueprint $table) => $table->dropColumn('low_confidence'));
+        Schema::table('trips', function (Blueprint $table) {
+            if (Schema::hasIndex('trips', 'trips_low_confidence_index')) {
+                $table->dropIndex('trips_low_confidence_index');
+            }
+            if (Schema::hasColumn('trips', 'low_confidence')) {
+                $table->dropColumn('low_confidence');
+            }
+        });
         Schema::dropIfExists('alert_deliveries');
-        Schema::table('emergency_contacts', fn (Blueprint $table) => $table->dropColumn([
-            'verification_status', 'telegram_verification_token', 'verified_at', 'last_reachable_at',
-        ]));
+        Schema::table('emergency_contacts', function (Blueprint $table) {
+            if (Schema::hasIndex('emergency_contacts', 'emergency_contacts_verification_status_index')) {
+                $table->dropIndex('emergency_contacts_verification_status_index');
+            }
+            if (Schema::hasIndex('emergency_contacts', 'emergency_contacts_telegram_verification_token_unique')) {
+                $table->dropUnique('emergency_contacts_telegram_verification_token_unique');
+            }
+            $cols = array_values(array_filter(
+                ['verification_status', 'telegram_verification_token', 'verified_at', 'last_reachable_at'],
+                fn ($c) => Schema::hasColumn('emergency_contacts', $c)
+            ));
+            if ($cols !== []) {
+                $table->dropColumn($cols);
+            }
+        });
     }
 };

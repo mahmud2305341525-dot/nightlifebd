@@ -38,13 +38,82 @@ return [
             'report' => false,
         ],
 
-        'report_photos' => [
-            'driver' => 'local',
-            'root' => storage_path('app/private/incident_photos'),
+        'report_photos' => env('REPORT_PHOTOS_DRIVER', 'local') === 's3'
+            ? [
+                'driver' => 's3',
+                'key' => env('PRIVATE_S3_KEY', env('AWS_ACCESS_KEY_ID')),
+                'secret' => env('PRIVATE_S3_SECRET', env('AWS_SECRET_ACCESS_KEY')),
+                'region' => env('PRIVATE_S3_REGION', env('AWS_DEFAULT_REGION', 'auto')),
+                'bucket' => env('PRIVATE_S3_BUCKET', env('AWS_BUCKET')),
+                'endpoint' => env('PRIVATE_S3_ENDPOINT', env('AWS_ENDPOINT')),
+                'use_path_style_endpoint' => env('PRIVATE_S3_USE_PATH_STYLE_ENDPOINT', env('AWS_USE_PATH_STYLE_ENDPOINT', false)),
+                'root' => env('REPORT_PHOTOS_S3_PREFIX', 'incident_photos'),
+                'visibility' => 'private',
+                'throw' => false,
+                'report' => false,
+            ]
+            : [
+                'driver' => 'local',
+                'root' => storage_path('app/private/incident_photos'),
+                'visibility' => 'private',
+                'throw' => false,
+                'report' => false,
+            ],
+
+        'private_s3' => [
+            'driver' => 's3',
+            'key' => env('PRIVATE_S3_KEY', env('AWS_ACCESS_KEY_ID')),
+            'secret' => env('PRIVATE_S3_SECRET', env('AWS_SECRET_ACCESS_KEY')),
+            'region' => env('PRIVATE_S3_REGION', env('AWS_DEFAULT_REGION', 'auto')),
+            'bucket' => env('PRIVATE_S3_BUCKET', env('AWS_BUCKET')),
+            'endpoint' => env('PRIVATE_S3_ENDPOINT', env('AWS_ENDPOINT')),
+            'use_path_style_endpoint' => env('PRIVATE_S3_USE_PATH_STYLE_ENDPOINT', env('AWS_USE_PATH_STYLE_ENDPOINT', false)),
             'visibility' => 'private',
             'throw' => false,
             'report' => false,
         ],
+
+        'private_uploads' => env('PRIVATE_STORAGE_DRIVER', 'local') === 's3'
+            ? [
+                'driver' => 's3',
+                'key' => env('PRIVATE_S3_KEY', env('AWS_ACCESS_KEY_ID')),
+                'secret' => env('PRIVATE_S3_SECRET', env('AWS_SECRET_ACCESS_KEY')),
+                'region' => env('PRIVATE_S3_REGION', env('AWS_DEFAULT_REGION', 'auto')),
+                'bucket' => env('PRIVATE_S3_BUCKET', env('AWS_BUCKET')),
+                'endpoint' => env('PRIVATE_S3_ENDPOINT', env('AWS_ENDPOINT')),
+                'use_path_style_endpoint' => env('PRIVATE_S3_USE_PATH_STYLE_ENDPOINT', env('AWS_USE_PATH_STYLE_ENDPOINT', false)),
+                'visibility' => 'private',
+                'throw' => false,
+                'report' => false,
+            ]
+            : [
+                'driver' => 'local',
+                'root' => storage_path('app/private'),
+                'serve' => true,
+                'throw' => false,
+                'report' => false,
+            ],
+
+        'vendor_qr' => env('VENDOR_QR_DRIVER', 'local') === 's3'
+            ? [
+                'driver' => 's3',
+                'key' => env('PRIVATE_S3_KEY', env('AWS_ACCESS_KEY_ID')),
+                'secret' => env('PRIVATE_S3_SECRET', env('AWS_SECRET_ACCESS_KEY')),
+                'region' => env('PRIVATE_S3_REGION', env('AWS_DEFAULT_REGION', 'auto')),
+                'bucket' => env('PRIVATE_S3_BUCKET', env('AWS_BUCKET')),
+                'endpoint' => env('PRIVATE_S3_ENDPOINT', env('AWS_ENDPOINT')),
+                'use_path_style_endpoint' => env('PRIVATE_S3_USE_PATH_STYLE_ENDPOINT', env('AWS_USE_PATH_STYLE_ENDPOINT', false)),
+                'visibility' => 'private',
+                'throw' => false,
+                'report' => false,
+            ]
+            : [
+                'driver' => 'local',
+                'root' => storage_path('app/public'),
+                'visibility' => 'public',
+                'throw' => false,
+                'report' => false,
+            ],
 
         'public' => [
             'driver' => 'local',

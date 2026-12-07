@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Venue;
+use App\Support\LogRedactor;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -143,7 +144,7 @@ class GooglePlacesEnricherService
 
             return is_array($places) && isset($places[0]) && is_array($places[0]) ? $places[0] : null;
         } catch (\Throwable $e) {
-            Log::info('Google Places enricher request skipped: '.$e->getMessage());
+            Log::info('Google Places enricher request skipped: '.LogRedactor::sanitize($e->getMessage()));
 
             return null;
         }

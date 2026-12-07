@@ -19,7 +19,7 @@ class ReportModerationController extends Controller
         $reports = Report::with(['user:id,name,trust_score', 'venue:id,name', 'original:id,summary_en', 'photos'])
             ->withCount('duplicates')
             ->where('status', $status)
-            ->orderByRaw('severity IS NULL')       // un-analysed last
+            ->orderByRaw('CASE WHEN severity IS NULL THEN 1 ELSE 0 END')       // un-analysed last
             ->orderByDesc('severity')
             ->orderByDesc('created_at')
             ->paginate(15)->withQueryString();
