@@ -25,6 +25,23 @@ class ContactLimitTest extends TestCase
         $this->actingAs($user)->post('/contacts', ['name' => 'X', 'phone' => '12345'])->assertSessionHasErrors('phone');
     }
 
+    public function test_unverified_user_can_add_emergency_contact(): void
+    {
+        $user = $this->userWithRole('user', ['email_verified_at' => null]);
+
+        $this->actingAs($user)->post('/contacts', [
+            'name' => 'Immediate Contact',
+            'phone' => '01712345678',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('emergency_contacts', [
+            'user_id' => $user->id,
+            'name' => 'Immediate Contact',
+            'phone' => '01712345678',
+            'verification_status' => 'verified',
+        ]);
+    }
+
     public function test_user_cannot_delete_someone_elses_contact(): void
     {
         $a = $this->userWithRole('user');
