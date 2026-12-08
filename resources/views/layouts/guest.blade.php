@@ -37,6 +37,7 @@
             }
             document.addEventListener('DOMContentLoaded', syncNightIcons);
         </script>
+        @stack('head')
     </head>
     <body class="font-sans text-gray-900 dark:text-gray-100 antialiased bg-gray-100 dark:bg-slate-950 transition-colors duration-150 relative">
         <a href="#main-content" class="skip-link">{{ __('Skip to main content') }}</a>
