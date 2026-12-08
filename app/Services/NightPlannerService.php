@@ -315,15 +315,21 @@ P);
 
         $byId = $cands->keyBy('id');
         $stops = [];
+        $seenVenueIds = [];
         $total = 0;
         foreach ($requestedStops as $s) {
             if (! is_array($s) || ! isset($s['venue_id'], $s['reason']) || trim((string) $s['reason']) === '') {
                 return null;
             }
-            $v = $byId->get((int) ($s['venue_id'] ?? 0));
+            $venueId = (int) $s['venue_id'];
+            if (isset($seenVenueIds[$venueId])) {
+                return null;
+            }
+            $v = $byId->get($venueId);
             if (! $v) {
                 return null; // hallucinated venue → reject, caller retries / falls back
             }
+            $seenVenueIds[$venueId] = true;
             $cost = $this->stopCost($v, $f['group']);
             $total += $cost;
             $stops[] = ['venue' => $v, 'reason' => (string) ($s['reason'] ?? ''), 'cost' => $cost];
@@ -363,14 +369,7 @@ P);
             }
             $cost = $this->stopCost($v, $f['group']);
             if ($budget && ($total + $cost) > $budget) {
-                // If we already have stops, avoid adding more to stay within budget
-                if (count($stops) >= 1) {
-                    continue;
-                }
-                // If single stop itself exceeds budget, keep looking for a cheaper tier
-                if ($cost > $budget && $sorted->count() > 1) {
-                    continue;
-                }
+                continue;
             }
             $total += $cost;
             $usedCats[] = $v->category;
@@ -381,25 +380,11 @@ P);
             ];
         }
 
-        // If budget was very constrained, gracefully select the most affordable safe venue
-        if (empty($stops) && $cands->isNotEmpty()) {
-            $cheapest = $cands->sortBy('price_tier')->first();
-            $cost = $this->stopCost($cheapest, $f['group']);
-            $total = $cost;
-            $stops[] = [
-                'venue' => $cheapest,
-                'reason' => __('Most budget-friendly safe venue selected for your party size.', ['badge' => $cheapest->badgeFor($bucket)]),
-                'cost' => $cost,
-            ];
-        }
-
         if (empty($stops)) {
             return null;
         }
 
-        $tip = ($budget && $total > $budget)
-            ? __('Note: Estimated cost (~৳:cost) is slightly above your budget. Consider sharing items or ordering light snacks.', ['cost' => number_format($total)])
-            : __('Share a live trip link with a friend before you travel between stops.');
+        $tip = __('Share a live trip link with a friend before you travel between stops.');
 
         return $this->finish($stops, $f, __('Your safe night plan'), $tip, $bucket);
     }

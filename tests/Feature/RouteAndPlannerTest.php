@@ -3,6 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Report;
+use App\Services\AiTaskService;
+use App\Services\GeminiService;
+use App\Services\LiveEnvironmentService;
+use App\Services\LocalAnalyzer;
 use App\Services\NightPlannerService;
 use App\Services\SafetyScoreService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -84,5 +88,46 @@ class RouteAndPlannerTest extends TestCase
         $res = $this->post('/planner', ['text' => 'quiet place', 'budget' => 1000, 'group' => 2, 'area' => 'Dhanmondi', 'hour' => 21])->assertOk();
         $res->assertSee('Quiet Cafe');
         $res->assertDontSee('Risky Spot');
+    }
+
+    public function test_planner_shows_no_plan_when_the_budget_cannot_cover_any_venue(): void
+    {
+        $this->makeVenue(['name' => 'Budget Cafe', 'price_tier' => 1]);
+
+        $this->post('/planner', ['budget' => 100, 'group' => 2, 'hour' => 21])
+            ->assertOk()
+            ->assertSee('too low for any combination')
+            ->assertDontSee('Budget Cafe');
+    }
+
+    public function test_planner_falls_back_when_ai_repeats_a_venue(): void
+    {
+        $first = $this->makeVenue(['name' => 'First Cafe', 'area' => 'Dhanmondi']);
+        $this->makeVenue(['name' => 'Second Cafe', 'area' => 'Dhanmondi']);
+
+        $duplicatePlan = [
+            'title' => 'Repeated stop',
+            'stops' => [
+                ['venue_id' => $first->id, 'reason' => 'First visit.'],
+                ['venue_id' => $first->id, 'reason' => 'Repeated visit.'],
+            ],
+            'tip' => 'Stay safe.',
+        ];
+        $gemini = \Mockery::mock(GeminiService::class);
+        $gemini->shouldReceive('enabled')->twice()->andReturn(true);
+        $ai = \Mockery::mock(AiTaskService::class);
+        $ai->shouldReceive('json')->times(3)->andReturn(null, $duplicatePlan, $duplicatePlan);
+
+        $planner = new NightPlannerService(
+            $gemini,
+            app(LocalAnalyzer::class),
+            app(LiveEnvironmentService::class),
+            $ai,
+        );
+        $result = $planner->plan(['text' => 'quiet place', 'area' => 'Dhanmondi', 'budget' => 5000], true);
+        $venueIds = collect($result['plan']['stops'])->pluck('venue.id');
+
+        $this->assertSame('rules', $result['source']);
+        $this->assertCount(2, $venueIds->unique());
     }
 }
