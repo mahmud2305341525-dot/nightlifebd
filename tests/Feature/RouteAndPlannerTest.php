@@ -48,6 +48,26 @@ class RouteAndPlannerTest extends TestCase
         $this->assertContains('quiet', $f['vibes']);
     }
 
+    public function test_planner_and_discovery_browser_requests_stay_on_the_deployed_origin(): void
+    {
+        config(['app.url' => 'https://stale-host.example']);
+
+        $this->get('/planner')
+            ->assertOk()
+            ->assertSee('action="/planner"', false);
+
+        $this->get('/near-me')
+            ->assertOk()
+            ->assertSee('fetch(`/api/nearest?', false)
+            ->assertSee('fetch(`/api/nearest-vendors?', false)
+            ->assertSee('href = `/route?', false);
+
+        $this->get('/heatmap')
+            ->assertOk()
+            ->assertSee('fetch(`/api/heat?', false)
+            ->assertSee('fetch(`/api/heat/inspect?', false);
+    }
+
     public function test_planner_respects_budget_and_excludes_caution_venues(): void
     {
         $ok = $this->makeVenue(['name' => 'Quiet Cafe', 'area' => 'Dhanmondi', 'price_tier' => 1, 'vibe_tags' => 'quiet,coffee']);

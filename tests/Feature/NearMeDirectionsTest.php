@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\SafeHaven;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -18,6 +19,16 @@ class NearMeDirectionsTest extends TestCase
             ->assertSee('to_lat: String(h.lat)')
             ->assertSee('View route')
             ->assertDontSee('google.com/maps/dir');
+    }
+
+    public function test_default_database_seeder_populates_nearby_safe_havens(): void
+    {
+        $this->seed();
+
+        $this->assertGreaterThan(0, SafeHaven::count());
+        $this->getJson(route('api.nearest', ['lat' => 23.7461, 'lng' => 90.3742]))
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Dhanmondi Police Station']);
     }
 
     public function test_route_finder_accepts_a_prefilled_start_and_destination(): void

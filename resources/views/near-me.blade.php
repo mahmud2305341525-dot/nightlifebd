@@ -69,11 +69,11 @@
 
             async function load() {
                 if (!me) return;
-                const r = await fetch(`{{ route('api.nearest') }}?lat=${me.lat}&lng=${me.lng}${type ? '&type=' + type : ''}`);
+                const r = await fetch(`{{ route('api.nearest', absolute: false) }}?lat=${me.lat}&lng=${me.lng}${type ? '&type=' + type : ''}`);
                 allItems = await r.json();
                 renderList(allItems);
 
-                const vr = await fetch(`{{ route('api.nearest-vendors') }}?lat=${me.lat}&lng=${me.lng}`);
+                const vr = await fetch(`{{ route('api.nearest-vendors', absolute: false) }}?lat=${me.lat}&lng=${me.lng}`);
                 const vendors = await vr.json();
                 renderVendors(vendors);
             }
@@ -234,7 +234,7 @@
                     });
                     const routeLink = document.createElement('a');
                     routeLink.className = 'route-link inline-block text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-semibold hover:bg-indigo-100 transition';
-                    routeLink.href = `{{ route('route.index') }}?${routeParams.toString()}`;
+                    routeLink.href = `{{ route('route.index', absolute: false) }}?${routeParams.toString()}`;
                     routeLink.textContent = @json(__('View route'));
                     rightWrap.appendChild(routeLink);
 

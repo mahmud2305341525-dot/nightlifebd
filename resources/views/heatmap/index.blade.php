@@ -740,7 +740,7 @@
             loading.classList.remove('hidden');
             try {
                 const params = new URLSearchParams({ time_bucket: activeTimeBucket, category: activeCategory });
-                const res = await fetch(`{{ route('api.heat') }}?${params.toString()}`);
+                const res = await fetch(`{{ route('api.heat', absolute: false) }}?${params.toString()}`);
                 const data = await res.json();
                 lastHeatData = data;
                 markerLookup = {};
@@ -812,7 +812,7 @@
             document.getElementById('zi-coords').textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)} · ${activeRadiusKm} km`;
 
             try {
-                const res = await fetch(`{{ route('api.heat.inspect') }}?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius_km=${encodeURIComponent(activeRadiusKm)}`);
+                const res = await fetch(`{{ route('api.heat.inspect', absolute: false) }}?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&radius_km=${encodeURIComponent(activeRadiusKm)}`);
                 if (!res.ok) {
                     document.getElementById('zi-area').textContent = @json(__('Outside Dhaka inspection bounds'));
                     return;

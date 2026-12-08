@@ -103,7 +103,7 @@ non-production services):
 | `APP_ENV` | `production` |
 | `APP_DEBUG` | `false` |
 | `APP_KEY` | A generated Laravel key (`php artisan key:generate --show`) |
-| `APP_URL` | The deployed HTTPS origin |
+| `APP_URL` | The canonical deployed Vercel HTTPS origin (not a previous Render URL) |
 | `DB_CONNECTION` | `mysql` |
 | `DB_HOST` | TiDB Cloud endpoint |
 | `DB_PORT` | `4000` |
@@ -127,6 +127,20 @@ Prefer database-backed or external session/cache state when it must be shared
 across instances; do not use file sessions for serverless deployments. Configure
 any queue backend with an actual worker—deploying the web container does not
 start a queue worker.
+
+Set `CORS_ALLOWED_ORIGINS` to the same canonical Vercel HTTPS origin as
+`APP_URL`, and set `NIGHTLIFE_DEMO_ENABLED=false` in production. Browser-side
+planner, heatmap, and nearby-data requests use same-origin relative paths, but
+the canonical URL is still used for generated links outside a browser request,
+such as mail and scheduled jobs.
+
+The base `db:seed` creates roles, the configured administrator, and the curated
+Dhaka safe-haven catalog used by Near Me and the heatmap. The planner and venue
+dropdowns also require approved venue records. Import current Dhaka
+OpenStreetMap venues from a trusted machine connected to the database (review
+the dry run first) with `php artisan venues:import --dry-run`, then rerun
+without `--dry-run`, or enter verified venues through the admin tools. Do not
+seed `VenueSeeder` demo venues into production.
 
 ## 5. Configure the scheduler pinger
 

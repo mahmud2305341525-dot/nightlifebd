@@ -27,7 +27,7 @@
         @include('partials.mrt-catcher', ['mrt' => $mrt ?? null, 'showRouteCta' => true])
 
         <div class="grid md:grid-cols-2 gap-4">
-        <form method="POST" action="{{ route('planner.generate') }}" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3 text-sm h-fit">
+        <form method="POST" action="{{ route('planner.generate', absolute: false) }}" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 space-y-3 text-sm h-fit">
             @csrf
             <textarea name="text" rows="3" maxlength="500" class="w-full border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-md" placeholder="৩ জন, ৩০০০ টাকা, শান্ত জায়গা, ধানমন্ডি">{{ old('text') }}</textarea>
             
