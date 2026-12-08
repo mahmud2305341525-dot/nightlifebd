@@ -25,7 +25,7 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this->post('/login', [
-            'email' => $user->email,
+            'email' => '  '.strtoupper($user->email).'  ',
             'password' => 'password',
         ]);
 
@@ -41,6 +41,23 @@ class AuthenticationTest extends TestCase
             'email' => $user->email,
             'password' => 'wrong-password',
         ]);
+
+        $this->assertGuest();
+    }
+
+    public function test_banned_users_cannot_create_a_login_session(): void
+    {
+        $user = User::factory()->create([
+            'password' => Hash::make('NightLife@2026!'),
+            'is_banned' => true,
+        ]);
+
+        $this->from('/login')->post('/login', [
+            'email' => $user->email,
+            'password' => 'NightLife@2026!',
+        ])
+            ->assertRedirect('/login')
+            ->assertSessionHasErrors('email');
 
         $this->assertGuest();
     }

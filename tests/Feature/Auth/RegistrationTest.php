@@ -35,13 +35,14 @@ class RegistrationTest extends TestCase
     {
         $response = $this->post('/register', [
             'name' => 'Test User',
-            'email' => 'test@example.com',
+            'email' => '  TEST@Example.COM  ',
             'password' => 'NightLife@2026!',
             'password_confirmation' => 'NightLife@2026!',
         ]);
 
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
+        $this->assertDatabaseHas('users', ['email' => 'test@example.com']);
     }
 
     /**
