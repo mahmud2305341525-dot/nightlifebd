@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class EmergencyContactController extends Controller
@@ -87,5 +88,51 @@ class EmergencyContactController extends Controller
         $contact->delete();
 
         return back()->with('status', 'Contact removed.');
+    }
+
+    public function telegramLink(Request $request, EmergencyContact $contact)
+    {
+        abort_unless($contact->user_id === $request->user()->id, 403);
+
+        $contact->update([
+            'telegram_verification_token' => Str::random(48),
+            'verification_status' => 'unverified',
+            'telegram_chat_id' => null,
+            'verified_at' => null,
+        ]);
+
+        return back()->with('status', __('Telegram verification link generated.'));
+    }
+
+    public function telegramWebhook(Request $request)
+    {
+        $secret = (string) config('services.telegram.webhook_secret');
+        if ($secret === '' || ! hash_equals($secret, (string) $request->header('X-Telegram-Bot-Api-Secret-Token'))) {
+            abort(403);
+        }
+
+        $text = (string) data_get($request->all(), 'message.text', '');
+        if (! preg_match('/^\/start(?:@\S+)?\s+(\S+)$/', trim($text), $matches)) {
+            return response()->json(['ok' => true]);
+        }
+
+        $chatId = data_get($request->all(), 'message.chat.id');
+        if (! is_scalar($chatId) || ! preg_match('/^-?\d{5,20}$/', (string) $chatId)) {
+            return response()->json(['ok' => true]);
+        }
+
+        $contact = EmergencyContact::where('telegram_verification_token', $matches[1])->first();
+        if (! $contact) {
+            return response()->json(['ok' => true]);
+        }
+
+        $contact->update([
+            'telegram_chat_id' => (string) $chatId,
+            'verification_status' => 'verified',
+            'verified_at' => now(),
+            'telegram_verification_token' => null,
+        ]);
+
+        return response()->json(['ok' => true]);
     }
 }

@@ -49,6 +49,7 @@ Route::view('/how-it-works', 'how-it-works')->name('how-it-works');
 Route::get('/legal/takedown', [TakedownRequestController::class, 'create'])->name('legal.takedown');
 Route::post('/legal/takedown', [TakedownRequestController::class, 'store'])->middleware('turnstile')->name('legal.takedown.store');
 Route::post('/webhooks/payments/mock', [EventBookingController::class, 'mockWebhook'])->middleware('throttle:payment-webhook')->name('payments.mock.webhook');
+Route::post('/webhooks/telegram', [EmergencyContactController::class, 'telegramWebhook'])->middleware('throttle:telegram-webhook')->name('webhooks.telegram');
 
 Route::get('/venues', [VenueController::class, 'index'])->name('venues.index');
 Route::get('/venues/{venue}', [VenueController::class, 'show'])->whereNumber('venue')->name('venues.show');
@@ -129,6 +130,7 @@ Route::middleware(['auth', 'not_banned', 'not_vendor'])->group(function () {
 
     Route::get('/contacts', [EmergencyContactController::class, 'index'])->name('contacts.index');
     Route::post('/contacts', [EmergencyContactController::class, 'store'])->name('contacts.store');
+    Route::post('/contacts/{contact}/telegram-link', [EmergencyContactController::class, 'telegramLink'])->whereNumber('contact')->name('contacts.telegram-link');
     Route::delete('/contacts/{contact}', [EmergencyContactController::class, 'destroy'])->name('contacts.destroy');
 
     Route::get('/reports/create', [ReportController::class, 'create'])->name('reports.create');
